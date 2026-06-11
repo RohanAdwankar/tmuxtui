@@ -2,7 +2,8 @@ use std::{
     ffi::OsStr,
     fs,
     process::Command,
-    time::{SystemTime, UNIX_EPOCH},
+    thread,
+    time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 use anyhow::{anyhow, bail, Context, Result};
@@ -731,25 +732,47 @@ fn render_caffeinate_entries(entries: &[CaffeinateEntry]) -> String {
 
 #[cfg(target_os = "macos")]
 fn start_caffeinate() -> Result<u32> {
+    start_caffeinate_command(caffeinate_shell_command())
+}
+
+#[cfg(target_os = "linux")]
+fn start_caffeinate() -> Result<u32> {
+    start_caffeinate_command(caffeinate_shell_command())
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn start_caffeinate() -> Result<u32> {
+    bail!("caffeinate is only available on macOS and Linux")
+}
+
+#[cfg(any(target_os = "macos", target_os = "linux"))]
+fn start_caffeinate_command(command: &str) -> Result<u32> {
     let output = Command::new("sh")
-        .args([
-            "-c",
-            "nohup caffeinate -dimsu </dev/null >/dev/null 2>&1 & echo $!",
-        ])
+        .args(["-c", command])
         .output()
         .context("failed to start caffeinate")?;
     if !output.status.success() {
         bail!("failed to start caffeinate");
     }
-    String::from_utf8_lossy(&output.stdout)
+    let pid = String::from_utf8_lossy(&output.stdout)
         .trim()
         .parse::<u32>()
-        .context("failed to read caffeinate pid")
+        .context("failed to read caffeinate pid")?;
+    thread::sleep(Duration::from_millis(100));
+    if !caffeinate_running(pid) {
+        bail!("failed to start caffeinate");
+    }
+    Ok(pid)
 }
 
-#[cfg(not(target_os = "macos"))]
-fn start_caffeinate() -> Result<u32> {
-    bail!("caffeinate is only available on macOS")
+#[cfg(target_os = "macos")]
+fn caffeinate_shell_command() -> &'static str {
+    "nohup caffeinate -dimsu </dev/null >/dev/null 2>&1 & echo $!"
+}
+
+#[cfg(target_os = "linux")]
+fn caffeinate_shell_command() -> &'static str {
+    "nohup systemd-inhibit --what=sleep:idle:handle-lid-switch --mode=block --why=tmuxtui sleep infinity </dev/null >/dev/null 2>&1 & echo $!"
 }
 
 fn stop_caffeinate(pid: u32) {
@@ -775,8 +798,24 @@ fn caffeinate_running(pid: u32) -> bool {
             output.status.success()
                 && String::from_utf8_lossy(&output.stdout)
                     .trim()
-                    .ends_with("caffeinate")
+                    .lines()
+                    .any(caffeinate_process_name)
         })
+}
+
+#[cfg(target_os = "macos")]
+fn caffeinate_process_name(name: &str) -> bool {
+    name.ends_with("caffeinate")
+}
+
+#[cfg(target_os = "linux")]
+fn caffeinate_process_name(name: &str) -> bool {
+    name.ends_with("systemd-inhibit") || name == "sleep"
+}
+
+#[cfg(not(any(target_os = "macos", target_os = "linux")))]
+fn caffeinate_process_name(_name: &str) -> bool {
+    false
 }
 
 fn archive_name(name: &str) -> String {
@@ -938,5 +977,15 @@ mod tests {
 
         assert_eq!(rendered, "$1:12;@2:34;%3:56");
         assert_eq!(parse_caffeinate_entries(&rendered), entries);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_caffeinate_accepts_systemd_inhibit_process() {
+        assert!(super::caffeinate_shell_command().contains("systemd-inhibit"));
+        assert!(super::caffeinate_shell_command().contains("handle-lid-switch"));
+        assert!(super::caffeinate_process_name("systemd-inhibit"));
+        assert!(super::caffeinate_process_name("sleep"));
+        assert!(!super::caffeinate_process_name("bash"));
     }
 }
