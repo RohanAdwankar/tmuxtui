@@ -40,6 +40,7 @@ Run `tmuxtui --config` to rewrite and reload the managed tmux config without ope
 | `r` | rename the selected session, window, or pane |
 | `R` | start or attach a `tmuxtui` tmux session inside the selected pane |
 | `c` | toggle caffeinate/power inhibit for the selected session, window, or pane |
+| `w` | watch the selected pane and decaffeinate after it stops changing |
 | `d` | kill the selected session, selected pane, or first pane of a split window |
 | `D` | kill the selected session or the full selected window |
 | `a` | archive the selected session, selected pane, or first pane of a split window |
@@ -87,9 +88,10 @@ key.quit=q
 key.down=j
 key.up=k
 key.refresh=ctrl-r
+watch_idle_seconds=300
 ```
 
-Available normal-mode action names are `quit`, `picker`, `next_search`, `previous_search`, `down`, `up`, `top`, `bottom`, `kill`, `kill_window`, `archive`, `archive_window`, `caffeinate`, `cut`, `paste_child`, `paste_peer`, `attach`, `search`, `filter`, `command`, `new_child`, `new_peer`, `refresh`, `rename`, `remote_tmux`, `split_down`, `split_right`, and `zoom`.
+Available normal-mode action names are `quit`, `picker`, `next_search`, `previous_search`, `down`, `up`, `top`, `bottom`, `kill`, `kill_window`, `archive`, `archive_window`, `caffeinate`, `watch`, `cut`, `paste_child`, `paste_peer`, `attach`, `search`, `filter`, `command`, `new_child`, `new_peer`, `refresh`, `rename`, `remote_tmux`, `split_down`, `split_right`, and `zoom`.
 
 ## Naming Behavior
 

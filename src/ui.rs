@@ -1,9 +1,9 @@
 use ratatui::{
+    Frame,
     layout::{Constraint, Direction, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span, Text},
     widgets::{Block, Borders, Clear, Paragraph, Wrap},
-    Frame,
 };
 
 use crate::app::{App, ConfirmAction, InputMode, Selection};
@@ -59,11 +59,16 @@ impl<'a> DrawState<'a> {
                         .first()
                         .is_some_and(|pane| app.pinned_pane.as_deref() == Some(pane.id.as_str()));
                     let caffeinated = app.caffeinated_targets.contains(&window.id);
+                    let watched = window
+                        .panes
+                        .first()
+                        .is_some_and(|pane| app.watched_panes.contains(&pane.id));
                     tree_lines.push(styled_line(
                         marker_column(
                             format!("  {}", window_tree_label(window)),
                             pinned,
                             caffeinated,
+                            watched,
                         ),
                         app.selection.as_ref() == Some(&selection),
                         window.active && multi_window,
@@ -77,8 +82,14 @@ impl<'a> DrawState<'a> {
                     let multi_pane = window.panes.len() > 1;
                     let pinned = app.pinned_pane.as_deref() == Some(pane.id.as_str());
                     let caffeinated = app.caffeinated_targets.contains(&pane.id);
+                    let watched = app.watched_panes.contains(&pane.id);
                     tree_lines.push(styled_line(
-                        marker_column(pane_tree_line(window, pane_idx, zoom), pinned, caffeinated),
+                        marker_column(
+                            pane_tree_line(window, pane_idx, zoom),
+                            pinned,
+                            caffeinated,
+                            watched,
+                        ),
                         app.selection.as_ref() == Some(&selection),
                         pane.active && multi_pane,
                         false,
@@ -350,10 +361,13 @@ fn pane_tree_line(window: &crate::tmux::Window, pane_idx: usize, zoom_suffix: &s
     }
 }
 
-fn marker_column(line: String, pinned: bool, caffeinated: bool) -> String {
+fn marker_column(line: String, pinned: bool, caffeinated: bool, watched: bool) -> String {
     let mut marker = String::new();
     if caffeinated {
         marker.push('☼');
+    }
+    if watched {
+        marker.push('ʘ');
     }
     if pinned {
         marker.push('⚲');
@@ -406,7 +420,8 @@ fn window_tree_label(window: &crate::tmux::Window) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label, window_tree_label,
+        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label,
+        window_tree_label,
     };
     use crate::{
         app::App,
@@ -522,19 +537,27 @@ mod tests {
     #[test]
     fn marker_column_marks_rows_without_shifting_labels() {
         assert_eq!(
-            marker_column(String::from("  editor 1"), true, false),
+            marker_column(String::from("  editor 1"), true, false, false),
             "⚲ editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), false, true),
+            marker_column(String::from("  editor 1"), false, true, false),
             "☼ editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), true, true),
+            marker_column(String::from("  editor 1"), false, false, true),
+            "ʘ editor 1"
+        );
+        assert_eq!(
+            marker_column(String::from("  editor 1"), true, true, true),
+            "☼ʘ⚲editor 1"
+        );
+        assert_eq!(
+            marker_column(String::from("  editor 1"), true, true, false),
             "☼⚲editor 1"
         );
         assert_eq!(
-            marker_column(String::from("      2"), false, false),
+            marker_column(String::from("      2"), false, false, false),
             "      2"
         );
     }

@@ -13,6 +13,7 @@ pub struct Settings {
     pub show_status: bool,
     pub sidebar_percent: u8,
     pub sidebar_auto: bool,
+    pub watch_idle_seconds: u64,
     pub key_bindings: KeyBindings,
 }
 
@@ -31,6 +32,7 @@ pub struct KeyBindings {
     pub archive: Vec<String>,
     pub archive_window: Vec<String>,
     pub caffeinate: Vec<String>,
+    pub watch: Vec<String>,
     pub cut: Vec<String>,
     pub paste_child: Vec<String>,
     pub paste_peer: Vec<String>,
@@ -64,6 +66,7 @@ impl Default for KeyBindings {
             archive: keys("a"),
             archive_window: keys("A"),
             caffeinate: keys("c"),
+            watch: keys("w"),
             cut: keys("x"),
             paste_child: keys("p"),
             paste_peer: keys("P"),
@@ -101,6 +104,7 @@ impl Default for Settings {
             show_status: DEFAULT_SHOW_STATUS,
             sidebar_percent: DEFAULT_SIDEBAR_PERCENT,
             sidebar_auto: DEFAULT_SIDEBAR_AUTO,
+            watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         }
     }
@@ -216,6 +220,11 @@ fn read_settings(path: &PathBuf) -> Result<Settings> {
                 }
             }
             "sidebar_auto" => settings.sidebar_auto = parsed,
+            "watch_idle_seconds" => {
+                if let Ok(seconds) = value.trim().parse::<u64>() {
+                    settings.watch_idle_seconds = seconds.max(1);
+                }
+            }
             name if name.starts_with("key.") => {
                 if let Some(keys) = parse_key_sequence(value) {
                     set_key_binding(&mut settings.key_bindings, &name[4..], keys);
@@ -230,8 +239,12 @@ fn read_settings(path: &PathBuf) -> Result<Settings> {
 
 fn render_settings(settings: &Settings) -> String {
     let mut rendered = format!(
-        "show_hints={}\nshow_status={}\nsidebar_percent={}\nsidebar_auto={}\n",
-        settings.show_hints, settings.show_status, settings.sidebar_percent, settings.sidebar_auto
+        "show_hints={}\nshow_status={}\nsidebar_percent={}\nsidebar_auto={}\nwatch_idle_seconds={}\n",
+        settings.show_hints,
+        settings.show_status,
+        settings.sidebar_percent,
+        settings.sidebar_auto,
+        settings.watch_idle_seconds
     );
     for (name, binding) in key_binding_entries(&settings.key_bindings) {
         rendered.push_str(&format!("key.{name}={}\n", binding.join(" ")));
@@ -262,6 +275,7 @@ fn set_key_binding(bindings: &mut KeyBindings, name: &str, keys: Vec<String>) {
         "archive" => bindings.archive = keys,
         "archive_window" => bindings.archive_window = keys,
         "caffeinate" => bindings.caffeinate = keys,
+        "watch" => bindings.watch = keys,
         "cut" => bindings.cut = keys,
         "paste_child" => bindings.paste_child = keys,
         "paste_peer" => bindings.paste_peer = keys,
@@ -296,6 +310,7 @@ pub fn key_binding_entries(bindings: &KeyBindings) -> Vec<(&str, &Vec<String>)> 
         ("archive", &bindings.archive),
         ("archive_window", &bindings.archive_window),
         ("caffeinate", &bindings.caffeinate),
+        ("watch", &bindings.watch),
         ("cut", &bindings.cut),
         ("paste_child", &bindings.paste_child),
         ("paste_peer", &bindings.paste_peer),
@@ -369,7 +384,7 @@ bind -n C-q run-shell "tmux set-option -gq @tmuxtui-session '#{session_id}'; tmu
 
 #[cfg(test)]
 mod tests {
-    use super::{render_settings, render_tmux_conf, KeyBindings, Settings};
+    use super::{KeyBindings, Settings, render_settings, render_tmux_conf};
 
     #[test]
     fn renders_settings_file() {
@@ -378,12 +393,13 @@ mod tests {
             show_status: true,
             sidebar_percent: 24,
             sidebar_auto: true,
+            watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         };
 
         assert_eq!(
             render_settings(&settings),
-            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.caffeinate=c\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
+            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nwatch_idle_seconds=300\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.caffeinate=c\nkey.watch=w\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
         );
     }
 
@@ -394,6 +410,7 @@ mod tests {
             show_status: true,
             sidebar_percent: 24,
             sidebar_auto: false,
+            watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         };
 

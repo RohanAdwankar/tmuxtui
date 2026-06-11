@@ -1,16 +1,17 @@
 use std::{
-    collections::HashSet,
+    collections::{HashMap, HashSet, hash_map::DefaultHasher},
+    hash::{Hash, Hasher},
     time::{Duration, Instant},
 };
 
 use anyhow::Result;
 use crossterm::event::{self, Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
-use ratatui::{backend::CrosstermBackend, Terminal};
+use ratatui::{Terminal, backend::CrosstermBackend};
 
 use crate::{
-    managed_config::{key_binding_entries, KeyBindings},
+    managed_config::{KeyBindings, key_binding_entries},
     tmux::{LastTarget, Snapshot, TargetKind, Tmux},
-    ui::{draw, Action, DrawState},
+    ui::{Action, DrawState, draw},
 };
 
 const TICK_RATE: Duration = Duration::from_millis(200);
@@ -57,6 +58,7 @@ enum NormalAction {
     Archive,
     ArchiveWindow,
     Caffeinate,
+    Watch,
     Cut,
     PasteChild,
     PastePeer,
@@ -138,6 +140,12 @@ enum PasteIntent {
     },
 }
 
+#[derive(Clone, Debug)]
+struct WatchState {
+    fingerprint: u64,
+    last_changed: Instant,
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(crate) struct PanePickerEntry {
     pub(crate) selection: Selection,
@@ -159,6 +167,8 @@ pub struct App {
     pub(crate) status: String,
     pub(crate) pinned_pane: Option<String>,
     pub(crate) caffeinated_targets: HashSet<String>,
+    pub(crate) watched_panes: HashSet<String>,
+    watch_states: HashMap<String, WatchState>,
     last_refresh: Instant,
     should_quit: bool,
     attach_target: Option<TargetKind>,
@@ -187,6 +197,8 @@ impl App {
             status: String::new(),
             pinned_pane: None,
             caffeinated_targets: HashSet::new(),
+            watched_panes: HashSet::new(),
+            watch_states: HashMap::new(),
             last_refresh: Instant::now() - TICK_RATE,
             should_quit: false,
             attach_target: None,
@@ -416,6 +428,7 @@ impl App {
             NormalAction::Archive => self.archive_selected(false)?,
             NormalAction::ArchiveWindow => self.archive_selected(true)?,
             NormalAction::Caffeinate => self.toggle_caffeinate_selected()?,
+            NormalAction::Watch => self.toggle_watch_selected()?,
             NormalAction::Cut => self.cut_selected(),
             NormalAction::PasteChild => self.paste_cut(false)?,
             NormalAction::PastePeer => self.paste_cut(true)?,
@@ -442,6 +455,31 @@ impl App {
             NormalAction::Zoom => self.zoom_selected()?,
         }
         self.clear_count();
+        Ok(())
+    }
+
+    fn toggle_watch_selected(&mut self) -> Result<()> {
+        let Some(pane_id) = self.selected_watch_pane_id() else {
+            self.status = String::from("watch requires pane selection");
+            return Ok(());
+        };
+
+        if self.tmux.toggle_watch(&pane_id)? {
+            let fingerprint = pane_fingerprint(&self.tmux.capture_pane(&pane_id)?);
+            self.watched_panes.insert(pane_id.clone());
+            self.watch_states.insert(
+                pane_id,
+                WatchState {
+                    fingerprint,
+                    last_changed: Instant::now(),
+                },
+            );
+            self.status = String::from("watching");
+        } else {
+            self.watched_panes.remove(&pane_id);
+            self.watch_states.remove(&pane_id);
+            self.status = String::from("unwatched");
+        }
         Ok(())
     }
 
@@ -1009,9 +1047,42 @@ impl App {
         self.snapshot = self.tmux.snapshot()?;
         self.pinned_pane = self.tmux.pinned_pane();
         self.caffeinated_targets = self.tmux.caffeinated_target_ids()?.into_iter().collect();
+        self.watched_panes = self.tmux.watched_pane_ids()?.into_iter().collect();
+        self.reconcile_watches()?;
         self.reconcile_selection(previous_selection.as_ref(), previous_index);
         self.refresh_preview()?;
         self.last_refresh = Instant::now();
+        Ok(())
+    }
+
+    fn reconcile_watches(&mut self) -> Result<()> {
+        let now = Instant::now();
+        let idle = Duration::from_secs(self.tmux.watch_idle_seconds());
+        for pane_id in self.watched_panes.clone() {
+            let Ok(contents) = self.tmux.capture_pane(&pane_id) else {
+                self.tmux.stop_watch(&pane_id)?;
+                self.watched_panes.remove(&pane_id);
+                self.watch_states.remove(&pane_id);
+                continue;
+            };
+            let fingerprint = pane_fingerprint(&contents);
+            let state = self
+                .watch_states
+                .entry(pane_id.clone())
+                .or_insert(WatchState {
+                    fingerprint,
+                    last_changed: now,
+                });
+            if state.fingerprint != fingerprint {
+                state.fingerprint = fingerprint;
+                state.last_changed = now;
+            } else if now.duration_since(state.last_changed) >= idle {
+                self.tmux.stop_watch(&pane_id)?;
+                self.watched_panes.remove(&pane_id);
+                self.watch_states.remove(&pane_id);
+                self.status = String::from("watch idle");
+            }
+        }
         Ok(())
     }
 
@@ -1835,6 +1906,13 @@ impl App {
         }
     }
 
+    fn selected_watch_pane_id(&self) -> Option<String> {
+        match self.selection.as_ref()? {
+            Selection::Session(_) => None,
+            _ => self.selected_pane_id(),
+        }
+    }
+
     fn selected_caffeinate_target_id(&self) -> Option<String> {
         match self.selection.as_ref()? {
             Selection::Session(session_idx) => self
@@ -1873,6 +1951,7 @@ impl App {
             Action::new("f", "filter"),
             Action::new("o/O", "new child/peer"),
             Action::new("c", "caffeinate"),
+            Action::new("w", "watch"),
             Action::new("x/p/P", "cut/paste"),
             Action::new("r", "rename"),
             Action::new("R", "remote tmux"),
@@ -2057,6 +2136,7 @@ fn normal_action(name: &str) -> Option<NormalAction> {
         "archive" => NormalAction::Archive,
         "archive_window" => NormalAction::ArchiveWindow,
         "caffeinate" => NormalAction::Caffeinate,
+        "watch" => NormalAction::Watch,
         "cut" => NormalAction::Cut,
         "paste_child" => NormalAction::PasteChild,
         "paste_peer" => NormalAction::PastePeer,
@@ -2076,6 +2156,12 @@ fn normal_action(name: &str) -> Option<NormalAction> {
     })
 }
 
+fn pane_fingerprint(contents: &str) -> u64 {
+    let mut hasher = DefaultHasher::new();
+    contents.hash(&mut hasher);
+    hasher.finish()
+}
+
 fn starts_with(binding: &[String], prefix: &[String]) -> bool {
     binding.len() > prefix.len()
         && binding
@@ -2087,8 +2173,8 @@ fn starts_with(binding: &[String], prefix: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        pane_label, App, ArchiveTarget, ConfirmAction, CreateIntent, CutTarget, InputMode,
-        PanePickerEntry, PasteIntent, Selection, SelectionKey,
+        App, ArchiveTarget, ConfirmAction, CreateIntent, CutTarget, InputMode, PanePickerEntry,
+        PasteIntent, Selection, SelectionKey, pane_label,
     };
     use crate::{
         managed_config::ManagedConfig,
@@ -3218,6 +3304,21 @@ mod tests {
         app.execute_command("sidebar 20").expect("sidebar percent");
         assert!(!app.sidebar_auto());
         assert_eq!(app.sidebar_percent(), 20);
+    }
+
+    #[test]
+    fn watch_targets_only_panes() {
+        let mut app = test_app();
+        app.snapshot = split_window_snapshot();
+
+        app.selection = Some(Selection::Session(0));
+        assert_eq!(app.selected_watch_pane_id(), None);
+
+        app.selection = Some(Selection::Window(0, 0));
+        assert_eq!(app.selected_watch_pane_id(), Some(String::from("%1")));
+
+        app.selection = Some(Selection::Pane(0, 0, 1));
+        assert_eq!(app.selected_watch_pane_id(), Some(String::from("%2")));
     }
 
     fn test_app() -> App {

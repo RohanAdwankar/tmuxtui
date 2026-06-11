@@ -6,7 +6,7 @@ use std::{
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
-use anyhow::{anyhow, bail, Context, Result};
+use anyhow::{Context, Result, anyhow, bail};
 
 use crate::managed_config::{KeyBindings, ManagedConfig};
 
@@ -90,6 +90,10 @@ impl Tmux {
 
     pub fn sidebar_auto(&self) -> bool {
         self.managed.settings().sidebar_auto
+    }
+
+    pub fn watch_idle_seconds(&self) -> u64 {
+        self.managed.settings().watch_idle_seconds
     }
 
     pub fn key_bindings(&self) -> &KeyBindings {
@@ -492,6 +496,43 @@ impl Tmux {
             .collect())
     }
 
+    pub fn toggle_watch(&self, pane_id: &str) -> Result<bool> {
+        let mut entries = self.watch_entries();
+        if let Some(index) = entries.iter().position(|entry| entry.target_id == pane_id) {
+            let entry = entries.remove(index);
+            stop_caffeinate(entry.pid);
+            self.set_watch_entries(&entries)?;
+            return Ok(false);
+        }
+
+        let pid = start_caffeinate()?;
+        entries.push(CaffeinateEntry {
+            target_id: pane_id.to_owned(),
+            pid,
+        });
+        self.set_watch_entries(&entries)?;
+        Ok(true)
+    }
+
+    pub fn stop_watch(&self, pane_id: &str) -> Result<()> {
+        let mut entries = self.watch_entries();
+        if let Some(index) = entries.iter().position(|entry| entry.target_id == pane_id) {
+            let entry = entries.remove(index);
+            stop_caffeinate(entry.pid);
+            self.set_watch_entries(&entries)?;
+        }
+        Ok(())
+    }
+
+    pub fn watched_pane_ids(&self) -> Result<Vec<String>> {
+        self.clear_stale_watches()?;
+        Ok(self
+            .watch_entries()
+            .into_iter()
+            .map(|entry| entry.target_id)
+            .collect())
+    }
+
     pub fn pinned_pane(&self) -> Option<String> {
         self.option_value("@tmuxtui-pinned-pane")
     }
@@ -558,6 +599,7 @@ impl Tmux {
         }
 
         self.clear_stale_caffeinates()?;
+        self.clear_stale_watches()?;
         Ok(())
     }
 
@@ -579,6 +621,24 @@ impl Tmux {
         Ok(())
     }
 
+    fn clear_stale_watches(&self) -> Result<()> {
+        let mut kept = Vec::new();
+        for entry in self.watch_entries() {
+            if self.target_exists(&entry.target_id) && caffeinate_running(entry.pid) {
+                kept.push(entry);
+            } else {
+                stop_caffeinate(entry.pid);
+            }
+        }
+        if let Err(error) = self.set_watch_entries(&kept) {
+            if is_no_server_error(&error) {
+                return Ok(());
+            }
+            return Err(error);
+        }
+        Ok(())
+    }
+
     fn caffeinate_entries(&self) -> Vec<CaffeinateEntry> {
         self.option_value("@tmuxtui-caffeinate")
             .map(|value| parse_caffeinate_entries(&value))
@@ -590,6 +650,22 @@ impl Tmux {
             "set-option",
             "-gq",
             "@tmuxtui-caffeinate",
+            &render_caffeinate_entries(entries),
+        ])?;
+        Ok(())
+    }
+
+    fn watch_entries(&self) -> Vec<CaffeinateEntry> {
+        self.option_value("@tmuxtui-watch")
+            .map(|value| parse_caffeinate_entries(&value))
+            .unwrap_or_default()
+    }
+
+    fn set_watch_entries(&self, entries: &[CaffeinateEntry]) -> Result<()> {
+        self.run([
+            "set-option",
+            "-gq",
+            "@tmuxtui-watch",
             &render_caffeinate_entries(entries),
         ])?;
         Ok(())
@@ -895,8 +971,8 @@ fn parse_panes(raw: &str) -> Vec<Pane> {
 #[cfg(test)]
 mod tests {
     use super::{
-        capture_pane_args, parse_caffeinate_entries, parse_panes, parse_sessions, parse_windows,
-        render_caffeinate_entries, CaffeinateEntry,
+        CaffeinateEntry, capture_pane_args, parse_caffeinate_entries, parse_panes, parse_sessions,
+        parse_windows, render_caffeinate_entries,
     };
 
     #[test]
