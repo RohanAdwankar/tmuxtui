@@ -33,6 +33,8 @@ pub struct Window {
     pub id: String,
     pub name: String,
     pub active: bool,
+    pub activity: bool,
+    pub bell: bool,
     pub session_id: String,
     pub panes: Vec<Pane>,
 }
@@ -111,7 +113,7 @@ impl Tmux {
             "list-windows",
             "-a",
             "-F",
-            "#{session_id}\t#{window_id}\t#{window_name}\t#{window_active}",
+            "#{session_id}\t#{window_id}\t#{window_name}\t#{window_active}\t#{window_activity_flag}\t#{window_bell_flag}",
         ])?;
 
         let panes_raw = self.run_or_empty([
@@ -940,6 +942,8 @@ fn parse_windows(raw: &str) -> Vec<Window> {
                 id: parts.next()?.to_owned(),
                 name: parts.next()?.to_owned(),
                 active: parts.next()? == "1",
+                activity: parts.next() == Some("1"),
+                bell: parts.next() == Some("1"),
                 panes: Vec::new(),
             })
         })
@@ -986,7 +990,7 @@ mod tests {
     #[test]
     fn parses_tmux_snapshot_rows() {
         let sessions = parse_sessions("$1\tdev\t1\n");
-        let windows = parse_windows("$1\t@1\teditor\t1\n");
+        let windows = parse_windows("$1\t@1\teditor\t1\t0\t1\n");
         let panes = parse_panes("@1\t%1\tmain\tnvim\t/Users/me/project\t1\t0\n");
 
         assert_eq!(sessions.len(), 1);
@@ -997,6 +1001,8 @@ mod tests {
         assert_eq!(windows[0].session_id, "$1");
         assert_eq!(windows[0].name, "editor");
         assert!(windows[0].active);
+        assert!(!windows[0].activity);
+        assert!(windows[0].bell);
 
         assert_eq!(panes.len(), 1);
         assert_eq!(panes[0].window_id, "@1");
@@ -1024,12 +1030,13 @@ mod tests {
 
     #[test]
     fn keeps_tmux_window_listing_order() {
-        let windows = parse_windows("$1\t@10\tzsh\t1\n$1\t@2\tagent\t0\n");
+        let windows = parse_windows("$1\t@10\tzsh\t1\t0\t0\n$1\t@2\tagent\t0\t1\t0\n");
 
         assert_eq!(windows[0].id, "@10");
         assert_eq!(windows[0].name, "zsh");
         assert_eq!(windows[1].id, "@2");
         assert_eq!(windows[1].name, "agent");
+        assert!(windows[1].activity);
     }
 
     #[test]

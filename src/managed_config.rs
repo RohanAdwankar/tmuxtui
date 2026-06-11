@@ -359,6 +359,9 @@ set -g renumber-windows on
 setw -g automatic-rename on
 setw -g automatic-rename-format "#{pane_current_command}"
 setw -g aggressive-resize on
+setw -g monitor-activity on
+set -g visual-activity on
+set -g bell-action any
 set -g detach-on-destroy on
 set -g set-clipboard on
 set -g default-terminal "screen-256color"
@@ -437,6 +440,15 @@ mod tests {
         assert!(tmux_conf.contains("@tmuxtui-window"));
         assert!(tmux_conf.contains("@tmuxtui-pane"));
         assert!(tmux_conf.contains("detach-client"));
+    }
+
+    #[test]
+    fn renders_activity_and_bell_monitoring() {
+        let tmux_conf = render_tmux_conf(&Settings::default());
+
+        assert!(tmux_conf.contains("setw -g monitor-activity on"));
+        assert!(tmux_conf.contains("set -g visual-activity on"));
+        assert!(tmux_conf.contains("set -g bell-action any"));
     }
 
     #[test]

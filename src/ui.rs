@@ -63,12 +63,14 @@ impl<'a> DrawState<'a> {
                         .panes
                         .first()
                         .is_some_and(|pane| app.watched_panes.contains(&pane.id));
+                    let alert = window_alert(window);
                     tree_lines.push(styled_line(
                         marker_column(
                             format!("  {}", window_tree_label(window)),
                             pinned,
                             caffeinated,
                             watched,
+                            alert,
                         ),
                         app.selection.as_ref() == Some(&selection),
                         window.active && multi_window,
@@ -89,6 +91,7 @@ impl<'a> DrawState<'a> {
                             pinned,
                             caffeinated,
                             watched,
+                            None,
                         ),
                         app.selection.as_ref() == Some(&selection),
                         pane.active && multi_pane,
@@ -361,8 +364,17 @@ fn pane_tree_line(window: &crate::tmux::Window, pane_idx: usize, zoom_suffix: &s
     }
 }
 
-fn marker_column(line: String, pinned: bool, caffeinated: bool, watched: bool) -> String {
+fn marker_column(
+    line: String,
+    pinned: bool,
+    caffeinated: bool,
+    watched: bool,
+    alert: Option<char>,
+) -> String {
     let mut marker = String::new();
+    if let Some(alert) = alert {
+        marker.push(alert);
+    }
     if caffeinated {
         marker.push('☼');
     }
@@ -377,6 +389,16 @@ fn marker_column(line: String, pinned: bool, caffeinated: bool, watched: bool) -
         line
     } else {
         replace_leading_spaces(&line, &marker)
+    }
+}
+
+fn window_alert(window: &crate::tmux::Window) -> Option<char> {
+    if window.bell {
+        Some('!')
+    } else if window.activity {
+        Some('*')
+    } else {
+        None
     }
 }
 
@@ -420,7 +442,7 @@ fn window_tree_label(window: &crate::tmux::Window) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label,
+        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label, window_alert,
         window_tree_label,
     };
     use crate::{
@@ -449,6 +471,8 @@ mod tests {
             id: String::from("@1"),
             name: String::from("zsh"),
             active: true,
+            activity: false,
+            bell: false,
             session_id: String::from("$1"),
             panes: vec![
                 crate::tmux::Pane {
@@ -480,6 +504,8 @@ mod tests {
             id: String::from("@1"),
             name: String::from("editor"),
             active: true,
+            activity: false,
+            bell: false,
             session_id: String::from("$1"),
             panes: vec![
                 crate::tmux::Pane {
@@ -510,6 +536,8 @@ mod tests {
             id: String::from("@1"),
             name: String::from("editor"),
             active: true,
+            activity: false,
+            bell: false,
             session_id: String::from("$1"),
             panes: vec![
                 crate::tmux::Pane {
@@ -537,29 +565,57 @@ mod tests {
     #[test]
     fn marker_column_marks_rows_without_shifting_labels() {
         assert_eq!(
-            marker_column(String::from("  editor 1"), true, false, false),
+            marker_column(String::from("  editor 1"), true, false, false, None),
             "⚲ editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), false, true, false),
+            marker_column(String::from("  editor 1"), false, true, false, None),
             "☼ editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), false, false, true),
+            marker_column(String::from("  editor 1"), false, false, true, None),
             "ʘ editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), true, true, true),
+            marker_column(String::from("  editor 1"), true, true, true, None),
             "☼ʘ⚲editor 1"
         );
         assert_eq!(
-            marker_column(String::from("  editor 1"), true, true, false),
+            marker_column(String::from("  editor 1"), true, true, false, None),
             "☼⚲editor 1"
         );
         assert_eq!(
-            marker_column(String::from("      2"), false, false, false),
+            marker_column(String::from("      2"), false, false, false, None),
             "      2"
         );
+        assert_eq!(
+            marker_column(String::from("  editor 1"), false, false, false, Some('!')),
+            "! editor 1"
+        );
+        assert_eq!(
+            marker_column(String::from("  editor 1"), true, true, true, Some('*')),
+            "*☼ʘ⚲editor 1"
+        );
+    }
+
+    #[test]
+    fn window_alert_prefers_bell_over_activity() {
+        let mut window = Window {
+            id: String::from("@1"),
+            name: String::from("editor"),
+            active: false,
+            activity: true,
+            bell: false,
+            session_id: String::from("$1"),
+            panes: Vec::new(),
+        };
+
+        assert_eq!(window_alert(&window), Some('*'));
+        window.bell = true;
+        assert_eq!(window_alert(&window), Some('!'));
+        window.activity = false;
+        window.bell = false;
+        assert_eq!(window_alert(&window), None);
     }
 
     #[test]
@@ -581,6 +637,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("build"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![Pane {
                         id: String::from("%1"),
@@ -613,6 +671,8 @@ mod tests {
                     id: String::from("@8"),
                     name: String::from("zsh"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$4"),
                     panes: vec![Pane {
                         id: String::from("%9"),

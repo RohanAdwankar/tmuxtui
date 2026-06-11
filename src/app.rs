@@ -2208,6 +2208,8 @@ mod tests {
                         id: String::from("@1"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![Pane {
                             id: String::from("%1"),
@@ -2228,6 +2230,8 @@ mod tests {
                             id: String::from("@2"),
                             name: String::from("one"),
                             active: true,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$2"),
                             panes: vec![Pane {
                                 id: String::from("%2"),
@@ -2242,6 +2246,8 @@ mod tests {
                             id: String::from("@3"),
                             name: String::from("two"),
                             active: false,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$2"),
                             panes: vec![Pane {
                                 id: String::from("%3"),
@@ -2279,6 +2285,8 @@ mod tests {
                             id: String::from("@1"),
                             name: String::from("main"),
                             active: true,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%1"),
@@ -2293,6 +2301,8 @@ mod tests {
                             id: String::from("@2"),
                             name: String::from("recent"),
                             active: false,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%2"),
@@ -2313,6 +2323,8 @@ mod tests {
                         id: String::from("@3"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$2"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -2349,6 +2361,8 @@ mod tests {
                             id: String::from("@1"),
                             name: String::from("main"),
                             active: true,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%1"),
@@ -2363,6 +2377,8 @@ mod tests {
                             id: String::from("@2"),
                             name: String::from("recent"),
                             active: false,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%2"),
@@ -2383,6 +2399,8 @@ mod tests {
                         id: String::from("@3"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$2"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -2498,6 +2516,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("editor"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![
                         Pane {
@@ -2568,6 +2588,8 @@ mod tests {
                             id: String::from("@1"),
                             name: String::from("editor"),
                             active: true,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%1"),
@@ -2582,6 +2604,8 @@ mod tests {
                             id: String::from("@2"),
                             name: String::from("files"),
                             active: false,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%2"),
@@ -2602,6 +2626,8 @@ mod tests {
                         id: String::from("@3"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$2"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -2638,6 +2664,8 @@ mod tests {
                             id: String::from("@1"),
                             name: String::from("files"),
                             active: true,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%1"),
@@ -2652,6 +2680,8 @@ mod tests {
                             id: String::from("@2"),
                             name: String::from("focus"),
                             active: false,
+                            activity: false,
+                            bell: false,
                             session_id: String::from("$1"),
                             panes: vec![Pane {
                                 id: String::from("%2"),
@@ -2672,6 +2702,8 @@ mod tests {
                         id: String::from("@3"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$2"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -2720,6 +2752,8 @@ mod tests {
                         id: String::from("@1"),
                         name: String::from("agent"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![
                             Pane {
@@ -2749,6 +2783,8 @@ mod tests {
                         id: String::from("@2"),
                         name: String::from("main"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$2"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -2779,6 +2815,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("tools"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![Pane {
                         id: String::from("%1"),
@@ -2901,6 +2939,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("editor"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![
                         Pane {
@@ -2947,6 +2987,8 @@ mod tests {
                         id: String::from("@1"),
                         name: String::from("editor"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![
                             Pane {
@@ -2971,6 +3013,8 @@ mod tests {
                         id: String::from("@2"),
                         name: String::from("shell"),
                         active: false,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -3008,6 +3052,8 @@ mod tests {
                         id: String::from("@1"),
                         name: String::from("editor"),
                         active: true,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![
                             Pane {
@@ -3032,6 +3078,8 @@ mod tests {
                         id: String::from("@2"),
                         name: String::from("shell"),
                         active: false,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![Pane {
                             id: String::from("%3"),
@@ -3093,6 +3141,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("editor"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![
                         Pane {
@@ -3225,6 +3275,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("editor"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![
                         Pane {
@@ -3336,6 +3388,8 @@ mod tests {
                     id: String::from("@1"),
                     name: String::from("editor"),
                     active: true,
+                    activity: false,
+                    bell: false,
                     session_id: String::from("$1"),
                     panes: vec![
                         Pane {
@@ -3372,6 +3426,8 @@ mod tests {
                         id: (*id).to_owned(),
                         name: (*name).to_owned(),
                         active: *active,
+                        activity: false,
+                        bell: false,
                         session_id: String::from("$1"),
                         panes: vec![Pane {
                             id: format!("%{id}"),
