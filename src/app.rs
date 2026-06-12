@@ -23,6 +23,7 @@ pub enum InputMode {
     Filter,
     Search,
     Picker,
+    Move,
     Prompt(PromptKind),
     Confirm(ConfirmAction),
 }
@@ -59,6 +60,7 @@ enum NormalAction {
     ArchiveWindow,
     Caffeinate,
     Watch,
+    Move,
     Cut,
     PasteChild,
     PastePeer,
@@ -248,6 +250,7 @@ impl App {
             InputMode::Filter => self.handle_filter(key),
             InputMode::Search => self.handle_search(key),
             InputMode::Picker => self.handle_picker(key),
+            InputMode::Move => self.handle_move(key),
             InputMode::Prompt(kind) => self.handle_prompt(key, kind),
             InputMode::Confirm(action) => self.handle_confirm(key, action),
         };
@@ -322,6 +325,22 @@ impl App {
                     self.clamp_picker_index();
                 }
             }
+        }
+        Ok(())
+    }
+
+    fn handle_move(&mut self, key: KeyEvent) -> Result<()> {
+        match key.code {
+            KeyCode::Enter => {
+                self.mode = InputMode::Normal;
+                self.status = String::from("placed");
+            }
+            KeyCode::Esc => self.mode = InputMode::Normal,
+            KeyCode::Char('j') | KeyCode::Down => self.move_selected(1)?,
+            KeyCode::Char('k') | KeyCode::Up => self.move_selected(-1)?,
+            KeyCode::Char('h') | KeyCode::Left => self.promote_selected()?,
+            KeyCode::Char('l') | KeyCode::Right => self.demote_selected()?,
+            _ => {}
         }
         Ok(())
     }
@@ -429,6 +448,7 @@ impl App {
             NormalAction::ArchiveWindow => self.archive_selected(true)?,
             NormalAction::Caffeinate => self.toggle_caffeinate_selected()?,
             NormalAction::Watch => self.toggle_watch_selected()?,
+            NormalAction::Move => self.start_move(),
             NormalAction::Cut => self.cut_selected(),
             NormalAction::PasteChild => self.paste_cut(false)?,
             NormalAction::PastePeer => self.paste_cut(true)?,
@@ -479,6 +499,165 @@ impl App {
             self.watched_panes.remove(&pane_id);
             self.watch_states.remove(&pane_id);
             self.status = String::from("unwatched");
+        }
+        Ok(())
+    }
+
+    fn start_move(&mut self) {
+        match self.selection {
+            Some(Selection::Session(_))
+            | Some(Selection::Window(_, _))
+            | Some(Selection::Pane(_, _, _)) => {
+                self.mode = InputMode::Move;
+                self.status = String::from("move");
+            }
+            None => {
+                self.status = String::from("move requires selection");
+            }
+        }
+    }
+
+    fn move_selected(&mut self, step: isize) -> Result<()> {
+        match self.selection.clone() {
+            Some(Selection::Window(session_idx, window_idx)) => {
+                let Some(session) = self.snapshot.sessions.get(session_idx) else {
+                    return Ok(());
+                };
+                let target_idx = offset_index(window_idx, step, session.windows.len())?;
+                let session_id = session.id.clone();
+                let window_id = session.windows[window_idx].id.clone();
+                let target_id = session.windows[target_idx].id.clone();
+                self.tmux.swap_windows(&window_id, &target_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_window(&session_id, &window_id);
+                self.status = String::from("moved");
+                self.refresh_preview()?;
+            }
+            Some(Selection::Pane(session_idx, window_idx, pane_idx)) => {
+                let Some(window) = self
+                    .snapshot
+                    .sessions
+                    .get(session_idx)
+                    .and_then(|session| session.windows.get(window_idx))
+                else {
+                    return Ok(());
+                };
+                let target_idx = offset_index(pane_idx, step, window.panes.len())?;
+                if target_idx == 0 {
+                    self.status = String::from("no move target");
+                    return Ok(());
+                }
+                let pane_id = window.panes[pane_idx].id.clone();
+                let target_id = window.panes[target_idx].id.clone();
+                self.tmux.swap_panes(&pane_id, &target_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_pane(&pane_id);
+                self.status = String::from("moved");
+                self.refresh_preview()?;
+            }
+            Some(Selection::Session(_)) => self.status = String::from("session move unsupported"),
+            None => self.status = String::from("move requires selection"),
+        }
+        Ok(())
+    }
+
+    fn promote_selected(&mut self) -> Result<()> {
+        match self.selection.clone() {
+            Some(Selection::Window(session_idx, window_idx)) => {
+                let Some(window) = self
+                    .snapshot
+                    .sessions
+                    .get(session_idx)
+                    .and_then(|session| session.windows.get(window_idx))
+                else {
+                    return Ok(());
+                };
+                let window_id = window.id.clone();
+                let session_id = self.tmux.move_window_to_new_session(&window_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_session(&session_id);
+                self.status = String::from("moved to session");
+                self.refresh_preview()?;
+            }
+            Some(Selection::Pane(session_idx, window_idx, pane_idx)) => {
+                let Some((session_id, pane_id)) =
+                    self.snapshot.sessions.get(session_idx).and_then(|session| {
+                        session.windows.get(window_idx).and_then(|window| {
+                            window
+                                .panes
+                                .get(pane_idx)
+                                .map(|pane| (session.id.clone(), pane.id.clone()))
+                        })
+                    })
+                else {
+                    return Ok(());
+                };
+                let window_id = self.tmux.move_pane_to_new_window(&pane_id, &session_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_window(&session_id, &window_id);
+                self.status = String::from("moved to window");
+                self.refresh_preview()?;
+            }
+            _ => self.status = String::from("cannot move left"),
+        }
+        Ok(())
+    }
+
+    fn demote_selected(&mut self) -> Result<()> {
+        match self.selection.clone() {
+            Some(Selection::Session(session_idx)) => {
+                let Some(session) = self.snapshot.sessions.get(session_idx) else {
+                    return Ok(());
+                };
+                if session.windows.len() != 1 {
+                    self.status = String::from("multi-window session cannot move right");
+                    return Ok(());
+                }
+                let target_idx = if session_idx + 1 < self.snapshot.sessions.len() {
+                    session_idx + 1
+                } else if session_idx > 0 {
+                    session_idx - 1
+                } else {
+                    self.status = String::from("no target session");
+                    return Ok(());
+                };
+                let window_id = session.windows[0].id.clone();
+                let target_session_id = self.snapshot.sessions[target_idx].id.clone();
+                self.tmux.move_window_to_session(&window_id, &target_session_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_window(&target_session_id, &window_id);
+                self.status = String::from("moved to window");
+                self.refresh_preview()?;
+            }
+            Some(Selection::Window(session_idx, window_idx)) => {
+                let Some(session) = self.snapshot.sessions.get(session_idx) else {
+                    return Ok(());
+                };
+                let Some(window) = session.windows.get(window_idx) else {
+                    return Ok(());
+                };
+                if window.panes.len() != 1 {
+                    self.status = String::from("split window cannot move right");
+                    return Ok(());
+                }
+                let target_idx = if window_idx + 1 < session.windows.len() {
+                    window_idx + 1
+                } else if window_idx > 0 {
+                    window_idx - 1
+                } else {
+                    self.status = String::from("no target window");
+                    return Ok(());
+                };
+                let pane_id = window.panes[0].id.clone();
+                let target_pane_id = session.windows[target_idx].panes[0].id.clone();
+                self.tmux.move_pane_to_window(&pane_id, &target_pane_id)?;
+                self.refresh()?;
+                self.selection = self.selection_for_pane(&pane_id);
+                self.status = String::from("moved to pane");
+                self.refresh_preview()?;
+            }
+            Some(Selection::Pane(_, _, _)) => self.status = String::from("cannot move right"),
+            None => self.status = String::from("move requires selection"),
         }
         Ok(())
     }
@@ -1952,6 +2131,7 @@ impl App {
             Action::new("o/O", "new child/peer"),
             Action::new("c", "caffeinate"),
             Action::new("w", "watch"),
+            Action::new("m", "move"),
             Action::new("x/p/P", "cut/paste"),
             Action::new("r", "rename"),
             Action::new("R", "remote tmux"),
@@ -2137,6 +2317,7 @@ fn normal_action(name: &str) -> Option<NormalAction> {
         "archive_window" => NormalAction::ArchiveWindow,
         "caffeinate" => NormalAction::Caffeinate,
         "watch" => NormalAction::Watch,
+        "move" => NormalAction::Move,
         "cut" => NormalAction::Cut,
         "paste_child" => NormalAction::PasteChild,
         "paste_peer" => NormalAction::PastePeer,
@@ -2154,6 +2335,14 @@ fn normal_action(name: &str) -> Option<NormalAction> {
         "zoom" => NormalAction::Zoom,
         _ => return None,
     })
+}
+
+fn offset_index(index: usize, step: isize, len: usize) -> Result<usize> {
+    let target = index as isize + step;
+    if target < 0 || target >= len as isize {
+        anyhow::bail!("no move target");
+    }
+    Ok(target as usize)
 }
 
 fn pane_fingerprint(contents: &str) -> u64 {
@@ -3371,6 +3560,34 @@ mod tests {
 
         app.selection = Some(Selection::Pane(0, 0, 1));
         assert_eq!(app.selected_watch_pane_id(), Some(String::from("%2")));
+    }
+
+    #[test]
+    fn m_enters_move_mode_for_window_or_pane() {
+        let mut app = test_app();
+        app.snapshot = split_window_snapshot();
+        app.selection = Some(Selection::Window(0, 0));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE));
+
+        assert_eq!(app.mode, InputMode::Move);
+        assert_eq!(app.status, "move");
+
+        app.handle_key(KeyEvent::new(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(app.mode, InputMode::Normal);
+        assert_eq!(app.status, "placed");
+    }
+
+    #[test]
+    fn m_grabs_session_rows_for_demote() {
+        let mut app = test_app();
+        app.snapshot = split_window_snapshot();
+        app.selection = Some(Selection::Session(0));
+
+        app.handle_key(KeyEvent::new(KeyCode::Char('m'), KeyModifiers::NONE));
+
+        assert_eq!(app.mode, InputMode::Move);
+        assert_eq!(app.status, "move");
     }
 
     fn test_app() -> App {

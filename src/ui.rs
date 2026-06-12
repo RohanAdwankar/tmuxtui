@@ -335,6 +335,7 @@ fn command_message(state: &DrawState<'_>) -> Option<String> {
         InputMode::Search if state.show_hints => Some(format!("search: {}", current_input(state))),
         InputMode::Search => Some(format!("/{}", current_input(state))),
         InputMode::Picker => None,
+        InputMode::Move => Some(String::from("move")),
         InputMode::Prompt(kind) => {
             Some(format!("{}: {}", prompt_label(kind), current_input(state)))
         }
@@ -455,8 +456,8 @@ fn window_tree_label(window: &crate::tmux::Window) -> String {
 #[cfg(test)]
 mod tests {
     use super::{
-        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label, window_alert,
-        window_tree_label, tree_scroll,
+        bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label, tree_scroll,
+        window_alert, window_tree_label,
     };
     use crate::{
         app::App,

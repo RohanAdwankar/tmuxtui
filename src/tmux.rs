@@ -253,6 +253,11 @@ impl Tmux {
             .map(|_| ())
     }
 
+    pub fn swap_windows(&self, window_id: &str, target_window_id: &str) -> Result<()> {
+        self.run(["swap-window", "-s", window_id, "-t", target_window_id])
+            .map(|_| ())
+    }
+
     pub fn move_window_to_new_session(&self, window_id: &str) -> Result<String> {
         let (session_id, dummy_window_id) = self.create_session_with_window("")?;
         self.move_window_to_session(window_id, &session_id)?;
@@ -340,6 +345,11 @@ impl Tmux {
 
     pub fn move_pane_to_window(&self, pane_id: &str, target_pane_id: &str) -> Result<()> {
         self.run(["join-pane", "-h", "-f", "-s", pane_id, "-t", target_pane_id])
+            .map(|_| ())
+    }
+
+    pub fn swap_panes(&self, pane_id: &str, target_pane_id: &str) -> Result<()> {
+        self.run(["swap-pane", "-s", pane_id, "-t", target_pane_id])
             .map(|_| ())
     }
 
