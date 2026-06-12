@@ -25,6 +25,7 @@ pub struct DrawState<'a> {
     picker_preview: String,
     preview_status: String,
     preview_text: String,
+    selected_tree_index: Option<usize>,
     footer: Vec<Action<'a>>,
     sidebar_percent: u8,
     sidebar_auto: bool,
@@ -40,6 +41,9 @@ impl<'a> DrawState<'a> {
         let mut tree_lines = Vec::new();
         let visible = app.visible_rows();
         let multi_session = app.snapshot.sessions.len() > 1;
+        let selected_tree_index = visible
+            .iter()
+            .position(|selection| app.selection.as_ref() == Some(selection));
         for selection in visible {
             match selection {
                 Selection::Session(session_idx) => {
@@ -119,6 +123,7 @@ impl<'a> DrawState<'a> {
             picker_preview,
             preview_status: preview_status(app),
             preview_text: app.preview.clone(),
+            selected_tree_index,
             footer: app.actions(),
             sidebar_percent: app.sidebar_percent(),
             sidebar_auto: app.sidebar_auto(),
@@ -184,10 +189,18 @@ pub fn draw(frame: &mut Frame<'_>, state: &DrawState<'_>) {
 
 fn draw_tree(frame: &mut Frame<'_>, area: Rect, state: &DrawState<'_>) {
     frame.render_widget(Clear, area);
+    let scroll = tree_scroll(state.selected_tree_index, area.height);
     let paragraph = Paragraph::new(Text::from(state.tree_lines.clone()))
         .style(Style::default().bg(Color::Indexed(236)))
+        .scroll((scroll, 0))
         .wrap(Wrap { trim: false });
     frame.render_widget(paragraph, area);
+}
+
+fn tree_scroll(selected: Option<usize>, height: u16) -> u16 {
+    selected
+        .map(|index| index.saturating_sub(height.saturating_sub(1) as usize))
+        .unwrap_or(0) as u16
 }
 
 fn draw_preview(frame: &mut Frame<'_>, area: Rect, state: &DrawState<'_>) {
@@ -443,7 +456,7 @@ fn window_tree_label(window: &crate::tmux::Window) -> String {
 mod tests {
     use super::{
         bottom_lines, marker_column, pane_tree_label, pane_tree_line, session_label, window_alert,
-        window_tree_label,
+        window_tree_label, tree_scroll,
     };
     use crate::{
         app::App,
@@ -457,6 +470,15 @@ mod tests {
         let text = "1\n2\n3\n4\n5";
         assert_eq!(bottom_lines(text, 3), "3\n4\n5");
         assert_eq!(bottom_lines(text, 8), text);
+    }
+
+    #[test]
+    fn tree_scroll_keeps_selected_row_visible() {
+        assert_eq!(tree_scroll(Some(0), 5), 0);
+        assert_eq!(tree_scroll(Some(4), 5), 0);
+        assert_eq!(tree_scroll(Some(5), 5), 1);
+        assert_eq!(tree_scroll(Some(9), 5), 5);
+        assert_eq!(tree_scroll(None, 5), 0);
     }
 
     #[test]
