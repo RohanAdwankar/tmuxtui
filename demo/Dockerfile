@@ -10,7 +10,6 @@ RUN apt-get update \
         ffmpeg \
         fonts-dejavu-core \
         fonts-noto-core \
-        htop \
         procps \
         python3 \
         tmux \
