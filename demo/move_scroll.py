@@ -110,7 +110,7 @@ def verify_video(env: dict[str, str]) -> None:
 def visible_sidebar_green(path: Path) -> int:
     image = Image.open(path).convert("RGB")
     width, height = image.size
-    sidebar_width = max(1, width // 7)
+    sidebar_width = max(1, width // 10)
     count = 0
     for y in range(height):
         for x in range(sidebar_width):
@@ -124,6 +124,7 @@ def main() -> None:
     OUT.mkdir(parents=True, exist_ok=True)
     record.VIDEO = VIDEO
     env = record.setup_env()
+    env["TMUXTUI_DEMO_GEOMETRY"] = "120x30+0+0"
     binary = record.build_binary(env)
     seed_tmux(env)
     recording = record.ScreenRecording(binary, env)

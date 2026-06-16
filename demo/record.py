@@ -103,11 +103,11 @@ class ScreenRecording:
             [
                 "xterm",
                 "-geometry",
-                "120x34+0+0",
+                self.env.get("TMUXTUI_DEMO_GEOMETRY", "120x34+0+0"),
                 "-fa",
                 "DejaVu Sans Mono",
                 "-fs",
-                "16",
+                self.env.get("TMUXTUI_DEMO_FONT_SIZE", "16"),
                 "-bg",
                 "#1c1c1c",
                 "-fg",
