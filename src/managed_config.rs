@@ -383,6 +383,7 @@ unbind -T copy-mode-vi MouseDragEnd1Pane
 bind -T copy-mode-vi MouseDragEnd1Pane send-keys -X copy-pipe-and-cancel "pbcopy"
 bind -T copy-mode-vi Enter send-keys -X copy-pipe-and-cancel "pbcopy"
 bind -T copy-mode-vi y send-keys -X copy-pipe-and-cancel "pbcopy"
+bind -n C-v copy-mode
 bind -n C-q run-shell "tmux set-option -gq @tmuxtui-session '#{session_id}'; tmux set-option -gq @tmuxtui-window '#{window_id}'; tmux set-option -gq @tmuxtui-pane '#{pane_id}'; tmux detach-client"
 "##,
     );
@@ -434,6 +435,13 @@ mod tests {
         assert!(tmux_conf.contains("set -g prefix C-g"));
         assert!(tmux_conf.contains("bind C-g send-prefix"));
         assert!(!tmux_conf.contains("set -g prefix C-a"));
+    }
+
+    #[test]
+    fn renders_direct_copy_mode_binding() {
+        let tmux_conf = render_tmux_conf(&Settings::default());
+
+        assert!(tmux_conf.contains("bind -n C-v copy-mode"));
     }
 
     #[test]

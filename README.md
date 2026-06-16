@@ -126,6 +126,7 @@ The managed tmux config includes:
 | Default | Effect |
 | --- | --- |
 | `Ctrl-h/j/k/l` pane navigation | works cleanly with vim and nvim panes |
+| `Ctrl-v` copy mode | enters tmux copy mode directly |
 | `Ctrl-q` detach | returns from tmux back into `tmux-tui` |
 | vi mode keys | tmux copy mode behaves more like vim |
 | mouse on | standard tmux mouse behavior inside tmux |
