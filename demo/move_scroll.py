@@ -20,6 +20,7 @@ from PIL import Image
 ROOT = Path("/work")
 OUT = ROOT / "demo" / "out"
 VIDEO = OUT / "move-scroll-demo.mp4"
+GIF = ROOT / "demo" / "move-scroll-demo.gif"
 VERIFY = OUT / "move-scroll-demo-verification.txt"
 CHECKS = OUT / "move-scroll-frame-checks"
 
@@ -133,10 +134,12 @@ def main() -> None:
         walk(recording)
         recording.close()
         verify_video(env)
+        record.export_gif(VIDEO, GIF)
     finally:
         recording.close()
         record.tmux(env, "kill-server", check=False)
     print(VIDEO)
+    print(GIF)
     print(VERIFY)
 
 

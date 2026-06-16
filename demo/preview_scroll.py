@@ -23,6 +23,7 @@ ROOT = Path("/work")
 OUT = ROOT / "demo" / "out"
 CHECKS = OUT / "preview-scroll-frames"
 VIDEO = OUT / "preview-scroll-demo.mp4"
+GIF = ROOT / "demo" / "preview-scroll-demo.gif"
 VERIFY = OUT / "preview-scroll-verification.txt"
 DISPLAY = ":98"
 WIDTH = 1232
@@ -309,6 +310,12 @@ def verify_video(env: dict[str, str]) -> None:
     VERIFY.write_text("\n".join([f"video={VIDEO}", f"final_frame={final_frame}", f"ffprobe={json.dumps(json.loads(ffprobe.stdout), sort_keys=True)}", f"samples={len(samples)}", f"min_contrast={min(item['contrast'] for item in stats):.2f}", f"min_colors={min(item['colors'] for item in stats)}", f"moving_pairs={moving}/{len(diffs)}", f"visible_tail={lines[-8:]}", f"contains_000={'000' in lines}", f"tail_contains_target={lines[-1] == TARGET_LINE}", "ffmpeg_scan_stderr=", scan_text, ""]))
 
 
+def export_gif() -> None:
+    palette = OUT / "preview-scroll-demo-palette.png"
+    subprocess.run(["ffmpeg", "-y", "-i", str(VIDEO), "-vf", "fps=8,scale=900:-1:flags=lanczos,palettegen", str(palette)], check=True, text=True, capture_output=True)
+    subprocess.run(["ffmpeg", "-y", "-i", str(VIDEO), "-i", str(palette), "-lavfi", "fps=8,scale=900:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer", str(GIF)], check=True, text=True, capture_output=True)
+
+
 def image_stats(path: Path) -> dict[str, float]:
     image = Image.open(path).convert("L")
     stat = ImageStat.Stat(image)
@@ -335,8 +342,10 @@ def main() -> None:
     finally:
         recording.close()
     verify_video(env)
+    export_gif()
     tmux(env, "kill-server", check=False)
     print(VIDEO)
+    print(GIF)
     print(VERIFY)
     print(OUT / "preview-scroll-final.png")
 

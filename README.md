@@ -1,7 +1,5 @@
 # tmux-tui
 
-![tmuxtui demo](demo/tmuxtui-demo.gif)
-
 `tmux-tui` gives you the key benefits of tmux with a simple UI and intuitive vim motions.
 
 as of 0.2.1 pbcopy is added to the tmux config so only macs can use the copying unless you alias xclip on linux 
@@ -15,6 +13,24 @@ cargo install tmuxtui
 ## Commands
 
 Run `tmuxtui --config` to rewrite and reload the managed tmux config without opening the TUI.
+
+## Demos
+
+### Main Workflow
+
+![tmuxtui demo](demo/tmuxtui-demo.gif)
+
+### Activity Alerts
+
+![activity alert demo](demo/alert-demo.gif)
+
+### Move Mode And Sidebar Scrolling
+
+![move mode and sidebar scrolling demo](demo/move-scroll-demo.gif)
+
+### Preview Scrolling
+
+![preview scrolling demo](demo/preview-scroll-demo.gif)
 
 ### Navigation
 

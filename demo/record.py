@@ -398,10 +398,10 @@ def verify_video() -> None:
     VERIFY.write_text("\n".join([f"video={VIDEO}", f"ffprobe={json.dumps(json.loads(ffprobe.stdout), sort_keys=True)}", f"samples={len(samples)}", f"min_contrast={min(item['contrast'] for item in stats):.2f}", f"min_colors={min(item['colors'] for item in stats)}", f"moving_pairs={moving}/{len(diffs)}", "ffmpeg_scan_stderr=", scan_text, ""]))
 
 
-def export_gif() -> None:
-    palette = OUT / "tmuxtui-demo-palette.png"
-    subprocess.run(["ffmpeg", "-y", "-i", str(VIDEO), "-vf", "fps=8,scale=900:-1:flags=lanczos,palettegen", str(palette)], check=True, text=True, capture_output=True)
-    subprocess.run(["ffmpeg", "-y", "-i", str(VIDEO), "-i", str(palette), "-lavfi", "fps=8,scale=900:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer", str(GIF)], check=True, text=True, capture_output=True)
+def export_gif(video: Path = VIDEO, gif: Path = GIF) -> None:
+    palette = OUT / f"{gif.stem}-palette.png"
+    subprocess.run(["ffmpeg", "-y", "-i", str(video), "-vf", "fps=8,scale=900:-1:flags=lanczos,palettegen", str(palette)], check=True, text=True, capture_output=True)
+    subprocess.run(["ffmpeg", "-y", "-i", str(video), "-i", str(palette), "-lavfi", "fps=8,scale=900:-1:flags=lanczos[x];[x][1:v]paletteuse=dither=bayer", str(gif)], check=True, text=True, capture_output=True)
 
 
 def image_stats(path: Path) -> dict[str, float]:

@@ -21,6 +21,7 @@ import record
 ROOT = Path("/work")
 OUT = ROOT / "demo" / "out"
 VIDEO = OUT / "alert-demo.mp4"
+GIF = ROOT / "demo" / "alert-demo.gif"
 VERIFY = OUT / "alert-demo-verification.txt"
 CHECKS = OUT / "alert-frame-checks"
 
@@ -167,10 +168,12 @@ def main() -> None:
         walk(recording)
         recording.close()
         verify_video(env)
+        record.export_gif(VIDEO, GIF)
     finally:
         recording.close()
         record.tmux(env, "kill-server", check=False)
     print(VIDEO)
+    print(GIF)
     print(VERIFY)
 
 
