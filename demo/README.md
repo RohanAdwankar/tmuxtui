@@ -10,4 +10,9 @@
 - `demo/out/alert-demo.mp4`
 - `demo/out/alert-demo-verification.txt`
 
+`demo/run-move-scroll.sh` records the move-mode and sidebar-scroll demo and writes:
+
+- `demo/out/move-scroll-demo.mp4`
+- `demo/out/move-scroll-demo-verification.txt`
+
 The recorder builds an isolated tmux server, opens `tmuxtui` in xterm under Xvfb, drives the window with xdotool, records the X display with ffmpeg, then checks extracted frames for contrast and motion.
