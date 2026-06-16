@@ -60,9 +60,10 @@ def walk(term: record.ScreenRecording) -> None:
 
     # Simulate losing the tmux server, then reopen tmuxtui with the export file.
     record.tmux(term.env, "kill-server", check=False)
-    h(1.0)
-    term.start_app([str(EXPORT)])
-    h(1.5)
+    h(0.8)
+    term.text(f"{term.binary} {EXPORT}", pause=0.01)
+    term.key("Return", pause=1.0)
+    h(1.2)
 
     # Open restored panes so the inert captured text is visible after import.
     search(term, "notes")

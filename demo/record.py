@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import json
 import os
+import shlex
 import shutil
 import signal
 import subprocess
@@ -130,6 +131,7 @@ class ScreenRecording:
         time.sleep(1.0)
 
     def start_app(self, args: list[str] | None = None) -> None:
+        command = " ".join(shlex.quote(str(part)) for part in [self.binary, *(args or [])])
         self._spawn(
             [
                 "xterm",
@@ -148,8 +150,9 @@ class ScreenRecording:
                 "-xrm",
                 "XTerm.vt100.allowTitleOps: false",
                 "-e",
-                str(self.binary),
-                *(args or []),
+                "bash",
+                "-lc",
+                f"{command}; exec bash -i",
             ]
         )
         self.window = self._find_window()
