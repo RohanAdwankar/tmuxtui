@@ -29,7 +29,7 @@ def seed_tmux(env: dict[str, str]) -> None:
     record.tmux(env, "kill-server", check=False)
     record.tmux(env, "new-session", "-d", "-s", "project", "-n", "notes", "-c", "/work", "bash -lc 'printf \"job notes\\nnext: restore this pane\\n\"; exec bash -i'")
     record.tmux(env, "split-window", "-h", "-t", "project:notes", "-c", "/work", "bash -lc 'printf \"api console\\nGET /health 200\\n\"; exec bash -i'")
-    record.tmux(env, "new-window", "-d", "-t", "project", "-n", "worker", "-c", "/work", "bash -lc 'printf \"worker build\\nstep 12 complete\\n\"; exec bash -i'")
+    record.tmux(env, "new-window", "-d", "-t", "project", "-n", "monitor", "-c", "/work", "htop")
     record.tmux(env, "new-session", "-d", "-s", "ops", "-n", "deploy", "-c", "/work", "bash -lc 'printf \"deploy checklist\\n[ok] tests\\n[pending] release\\n\"; exec bash -i'")
     record.tmux(env, "set-option", "-g", "pane-border-style", "fg=colour245")
     record.tmux(env, "set-option", "-g", "pane-active-border-style", "fg=colour34")
@@ -70,7 +70,7 @@ def walk(term: record.ScreenRecording) -> None:
     term.key("Return", pause=0.5)
     h(1.4)
     leave_tmux(term)
-    search(term, "worker")
+    search(term, "monitor")
     term.key("Return", pause=0.5)
     h(1.4)
     leave_tmux(term)
@@ -102,11 +102,11 @@ def verify_video(env: dict[str, str]) -> None:
         and moving >= 2
         and sessions == ["ops", "project"]
         and "project:notes:2" in windows
-        and "project:worker:1" in windows
+        and "project:monitor:1" in windows
         and "ops:deploy:1" in windows
         and "restored from tmuxtui export" in restored
         and "job notes" in restored
-        and "worker build" in restored
+        and "original command: htop" in restored
     )
     VERIFY.write_text("\n".join([f"video={VIDEO}", f"gif={GIF}", f"export={EXPORT}", f"ffprobe={json.dumps(json.loads(ffprobe.stdout), sort_keys=True)}", f"samples={len(samples)}", f"min_contrast={min(item['contrast'] for item in stats):.2f}", f"min_colors={min(item['colors'] for item in stats)}", f"moving_pairs={moving}/{len(diffs)}", f"sessions={sessions}", f"windows={windows}", f"restored_text={ok}", ""]))
     if not ok:
