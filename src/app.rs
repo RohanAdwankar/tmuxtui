@@ -623,7 +623,8 @@ impl App {
                 };
                 let window_id = session.windows[0].id.clone();
                 let target_session_id = self.snapshot.sessions[target_idx].id.clone();
-                self.tmux.move_window_to_session(&window_id, &target_session_id)?;
+                self.tmux
+                    .move_window_to_session(&window_id, &target_session_id)?;
                 self.refresh()?;
                 self.selection = self.selection_for_window(&target_session_id, &window_id);
                 self.status = String::from("moved to window");
@@ -1190,6 +1191,22 @@ impl App {
             "showstatus" | "showstus" => {
                 self.tmux.set_show_status(true)?;
                 self.status = String::from("tmux status shown");
+            }
+            "export" | "e" => {
+                let path = self.tmux.export_layout("export.txt")?;
+                self.status = format!("exported {path}");
+            }
+            _ if command.starts_with("export ") || command.starts_with("e ") => {
+                let path = command
+                    .split_once(' ')
+                    .map(|(_, path)| path.trim())
+                    .unwrap_or("");
+                if path.is_empty() {
+                    self.status = String::from("export expects path");
+                } else {
+                    let path = self.tmux.export_layout(path)?;
+                    self.status = format!("exported {path}");
+                }
             }
             _ if command.starts_with("sidebar ") => {
                 let value = command["sidebar ".len()..].trim();

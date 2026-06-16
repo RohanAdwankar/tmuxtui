@@ -6,6 +6,7 @@ mod ui;
 use std::{
     env,
     io::{self, Write},
+    path::PathBuf,
 };
 
 use anyhow::Result;
@@ -18,11 +19,19 @@ use ratatui::{Terminal, backend::CrosstermBackend};
 use crate::{app::App, managed_config::ManagedConfig, tmux::Tmux};
 
 fn main() -> Result<()> {
-    if env::args().any(|arg| arg == "--config") {
+    let args = env::args().skip(1).collect::<Vec<_>>();
+    if args.iter().any(|arg| arg == "--config") {
         let managed = ManagedConfig::bootstrap()?;
         let tmux = Tmux::new(managed);
         tmux.ensure_ready()?;
         return Ok(());
+    }
+
+    if let Some(path) = args.first() {
+        let managed = ManagedConfig::bootstrap()?;
+        let tmux = Tmux::new(managed);
+        tmux.ensure_ready()?;
+        tmux.import_layout(&PathBuf::from(path))?;
     }
 
     loop {

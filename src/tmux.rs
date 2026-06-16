@@ -1,6 +1,8 @@
 use std::{
+    collections::HashMap,
     ffi::OsStr,
     fs,
+    path::Path,
     process::Command,
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -194,6 +196,225 @@ impl Tmux {
 
     fn capture_full_pane(&self, pane_id: &str) -> Result<String> {
         self.run(["capture-pane", "-J", "-p", "-t", pane_id, "-S", "-"])
+    }
+
+    pub fn export_layout(&self, path: impl AsRef<Path>) -> Result<String> {
+        let path = path.as_ref();
+        let snapshot = self.snapshot()?;
+        let layouts = self.window_layouts()?;
+        let mut export = ExportFile {
+            sessions: Vec::new(),
+        };
+
+        for session in snapshot.sessions {
+            let mut exported_session = ExportSession {
+                name: session.name,
+                attached: session.attached,
+                windows: Vec::new(),
+            };
+            for window in session.windows {
+                let mut exported_window = ExportWindow {
+                    name: window.name,
+                    active: window.active,
+                    layout: layouts.get(&window.id).cloned().unwrap_or_default(),
+                    panes: Vec::new(),
+                };
+                for pane in window.panes {
+                    exported_window.panes.push(ExportPane {
+                        path: pane.current_path,
+                        command: pane.current_command,
+                        active: pane.active,
+                        text: self.capture_full_pane(&pane.id)?,
+                    });
+                }
+                exported_session.windows.push(exported_window);
+            }
+            export.sessions.push(exported_session);
+        }
+
+        fs::write(path, export.render())
+            .with_context(|| format!("failed to write export at {}", path.display()))?;
+        Ok(path.display().to_string())
+    }
+
+    pub fn import_layout(&self, path: impl AsRef<Path>) -> Result<()> {
+        let path = path.as_ref();
+        let raw = fs::read_to_string(path)
+            .with_context(|| format!("failed to read export at {}", path.display()))?;
+        let export = ExportFile::parse(&raw)?;
+        let mut active_session = None;
+        let restore_dir = std::env::temp_dir().join(format!(
+            "tmuxtui-restore-{}",
+            SystemTime::now()
+                .duration_since(UNIX_EPOCH)
+                .context("system time before unix epoch")?
+                .as_nanos()
+        ));
+        fs::create_dir_all(&restore_dir)
+            .with_context(|| format!("failed to create {}", restore_dir.display()))?;
+
+        for (session_index, session) in export.sessions.iter().enumerate() {
+            let Some(first_window) = session.windows.first() else {
+                continue;
+            };
+            let first_pane = first_window.panes.first();
+            let first_path = pane_path(first_pane);
+            let first_restore = restore_file(&restore_dir, session_index, 0, 0, first_pane)?;
+            let output = self.run([
+                "new-session",
+                "-d",
+                "-P",
+                "-F",
+                "#{session_id}\t#{window_id}\t#{pane_id}",
+                "-s",
+                &session.name,
+                "-n",
+                &first_window.name,
+                "-c",
+                first_path,
+                &restore_command(&first_restore),
+            ])?;
+            let (session_id, first_window_id, first_pane_id) = parse_created_ids(&output)?;
+            let mut active_window = None;
+            let mut active_pane = if first_pane.is_some_and(|pane| pane.active) {
+                Some(first_pane_id.clone())
+            } else {
+                None
+            };
+
+            self.restore_extra_panes(
+                &restore_dir,
+                session_index,
+                0,
+                &first_window_id,
+                &first_window.panes[1..],
+                &mut active_pane,
+            )?;
+            self.apply_window_layout(&first_window_id, &first_window.layout)?;
+            if first_window.active {
+                active_window = Some(first_window_id.clone());
+            }
+            if let Some(pane_id) = active_pane.as_deref() {
+                self.run(["select-pane", "-t", pane_id])?;
+            }
+
+            for (window_index, window) in session.windows.iter().enumerate().skip(1) {
+                let first_pane = window.panes.first();
+                let first_path = pane_path(first_pane);
+                let first_restore =
+                    restore_file(&restore_dir, session_index, window_index, 0, first_pane)?;
+                let output = self.run([
+                    "new-window",
+                    "-d",
+                    "-P",
+                    "-F",
+                    "#{window_id}\t#{pane_id}",
+                    "-t",
+                    &session_id,
+                    "-n",
+                    &window.name,
+                    "-c",
+                    first_path,
+                    &restore_command(&first_restore),
+                ])?;
+                let (window_id, pane_id) = parse_created_window(&output)?;
+                let mut window_active_pane = if first_pane.is_some_and(|pane| pane.active) {
+                    Some(pane_id.clone())
+                } else {
+                    None
+                };
+                self.restore_extra_panes(
+                    &restore_dir,
+                    session_index,
+                    window_index,
+                    &window_id,
+                    &window.panes[1..],
+                    &mut window_active_pane,
+                )?;
+                self.apply_window_layout(&window_id, &window.layout)?;
+                if let Some(pane_id) = window_active_pane.as_deref() {
+                    self.run(["select-pane", "-t", pane_id])?;
+                }
+                if window.active {
+                    active_window = Some(window_id);
+                }
+            }
+
+            if let Some(window_id) = active_window.as_deref() {
+                self.run(["select-window", "-t", window_id])?;
+            }
+            if session.attached || active_session.is_none() {
+                active_session = Some(session_id);
+            }
+        }
+
+        if let Some(session_id) = active_session.as_deref() {
+            self.run(["switch-client", "-t", session_id])
+                .or_else(|error| {
+                    if error.to_string().contains("no current client") {
+                        Ok(String::new())
+                    } else {
+                        Err(error)
+                    }
+                })?;
+        }
+        Ok(())
+    }
+
+    fn restore_extra_panes(
+        &self,
+        restore_dir: &Path,
+        session_index: usize,
+        window_index: usize,
+        window_id: &str,
+        panes: &[ExportPane],
+        active_pane: &mut Option<String>,
+    ) -> Result<()> {
+        for (offset, pane) in panes.iter().enumerate() {
+            let pane_index = offset + 1;
+            let restore = restore_file(
+                restore_dir,
+                session_index,
+                window_index,
+                pane_index,
+                Some(pane),
+            )?;
+            let output = self.run([
+                "split-window",
+                "-d",
+                "-P",
+                "-F",
+                "#{pane_id}",
+                "-t",
+                window_id,
+                "-c",
+                &pane.path,
+                &restore_command(&restore),
+            ])?;
+            let pane_id = output.trim().to_owned();
+            if pane.active {
+                *active_pane = Some(pane_id);
+            }
+        }
+        Ok(())
+    }
+
+    fn apply_window_layout(&self, window_id: &str, layout: &str) -> Result<()> {
+        if !layout.is_empty() {
+            self.run(["select-layout", "-t", window_id, layout])?;
+        }
+        Ok(())
+    }
+
+    fn window_layouts(&self) -> Result<HashMap<String, String>> {
+        Ok(self
+            .run_or_empty(["list-windows", "-a", "-F", "#{window_id}\t#{window_layout}"])?
+            .lines()
+            .filter_map(|line| {
+                let (window_id, layout) = line.split_once('\t')?;
+                Some((window_id.to_owned(), layout.to_owned()))
+            })
+            .collect())
     }
 
     pub fn rename_session(&self, session_id: &str, name: &str) -> Result<()> {
@@ -929,6 +1150,231 @@ fn capture_pane_args(pane_id: &str) -> [&str; 7] {
     ["capture-pane", "-J", "-p", "-t", pane_id, "-S", "-"]
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ExportFile {
+    sessions: Vec<ExportSession>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ExportSession {
+    name: String,
+    attached: bool,
+    windows: Vec<ExportWindow>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ExportWindow {
+    name: String,
+    active: bool,
+    layout: String,
+    panes: Vec<ExportPane>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+struct ExportPane {
+    path: String,
+    command: String,
+    active: bool,
+    text: String,
+}
+
+impl ExportFile {
+    fn render(&self) -> String {
+        let mut out = String::from("tmuxtui export v1\n");
+        out.push_str(&format!("sessions {}\n", self.sessions.len()));
+        for session in &self.sessions {
+            out.push_str("session\n");
+            write_string(&mut out, &session.name);
+            out.push_str(&format!("attached {}\n", usize::from(session.attached)));
+            out.push_str(&format!("windows {}\n", session.windows.len()));
+            for window in &session.windows {
+                out.push_str("window\n");
+                write_string(&mut out, &window.name);
+                write_string(&mut out, &window.layout);
+                out.push_str(&format!("active {}\n", usize::from(window.active)));
+                out.push_str(&format!("panes {}\n", window.panes.len()));
+                for pane in &window.panes {
+                    out.push_str("pane\n");
+                    write_string(&mut out, &pane.path);
+                    write_string(&mut out, &pane.command);
+                    out.push_str(&format!("active {}\n", usize::from(pane.active)));
+                    write_string(&mut out, &pane.text);
+                }
+            }
+        }
+        out
+    }
+
+    fn parse(raw: &str) -> Result<Self> {
+        let mut parser = ExportParser { raw, offset: 0 };
+        parser.expect_line("tmuxtui export v1")?;
+        let sessions = parser.count_line("sessions")?;
+        let mut parsed_sessions = Vec::new();
+        for _ in 0..sessions {
+            parser.expect_line("session")?;
+            let name = parser.string()?;
+            let attached = parser.bool_line("attached")?;
+            let windows = parser.count_line("windows")?;
+            let mut parsed_windows = Vec::new();
+            for _ in 0..windows {
+                parser.expect_line("window")?;
+                let name = parser.string()?;
+                let layout = parser.string()?;
+                let active = parser.bool_line("active")?;
+                let panes = parser.count_line("panes")?;
+                let mut parsed_panes = Vec::new();
+                for _ in 0..panes {
+                    parser.expect_line("pane")?;
+                    parsed_panes.push(ExportPane {
+                        path: parser.string()?,
+                        command: parser.string()?,
+                        active: parser.bool_line("active")?,
+                        text: parser.string()?,
+                    });
+                }
+                parsed_windows.push(ExportWindow {
+                    name,
+                    active,
+                    layout,
+                    panes: parsed_panes,
+                });
+            }
+            parsed_sessions.push(ExportSession {
+                name,
+                attached,
+                windows: parsed_windows,
+            });
+        }
+        Ok(Self {
+            sessions: parsed_sessions,
+        })
+    }
+}
+
+struct ExportParser<'a> {
+    raw: &'a str,
+    offset: usize,
+}
+
+impl<'a> ExportParser<'a> {
+    fn expect_line(&mut self, expected: &str) -> Result<()> {
+        let line = self.line()?;
+        if line == expected {
+            Ok(())
+        } else {
+            bail!("invalid export: expected {expected}, got {line}")
+        }
+    }
+
+    fn count_line(&mut self, label: &str) -> Result<usize> {
+        let line = self.line()?;
+        let Some(value) = line.strip_prefix(&format!("{label} ")) else {
+            bail!("invalid export: expected {label} count, got {line}");
+        };
+        value.parse().context("invalid export count")
+    }
+
+    fn bool_line(&mut self, label: &str) -> Result<bool> {
+        let line = self.line()?;
+        let Some(value) = line.strip_prefix(&format!("{label} ")) else {
+            bail!("invalid export: expected {label} bool, got {line}");
+        };
+        match value {
+            "0" => Ok(false),
+            "1" => Ok(true),
+            _ => bail!("invalid export bool: {value}"),
+        }
+    }
+
+    fn string(&mut self) -> Result<String> {
+        let len = self
+            .line()?
+            .parse::<usize>()
+            .context("invalid string length")?;
+        let end = self.offset + len;
+        if end > self.raw.len() {
+            bail!("invalid export: truncated string");
+        }
+        let value = self.raw[self.offset..end].to_owned();
+        self.offset = end;
+        if self.raw.as_bytes().get(self.offset) != Some(&b'\n') {
+            bail!("invalid export: missing string terminator");
+        }
+        self.offset += 1;
+        Ok(value)
+    }
+
+    fn line(&mut self) -> Result<&'a str> {
+        let Some(relative_end) = self.raw[self.offset..].find('\n') else {
+            bail!("invalid export: missing line");
+        };
+        let end = self.offset + relative_end;
+        let line = &self.raw[self.offset..end];
+        self.offset = end + 1;
+        Ok(line)
+    }
+}
+
+fn write_string(out: &mut String, value: &str) {
+    out.push_str(&format!("{}\n{}\n", value.len(), value));
+}
+
+fn restore_file(
+    dir: &Path,
+    session_index: usize,
+    window_index: usize,
+    pane_index: usize,
+    pane: Option<&ExportPane>,
+) -> Result<String> {
+    let path = dir.join(format!("{session_index}-{window_index}-{pane_index}.txt"));
+    let text = pane
+        .map(restore_text)
+        .unwrap_or_else(|| String::from("restored from tmuxtui export\n---\nempty pane\n"));
+    fs::write(&path, text).with_context(|| format!("failed to write {}", path.display()))?;
+    Ok(path.display().to_string())
+}
+
+fn restore_text(pane: &ExportPane) -> String {
+    format!(
+        "restored from tmuxtui export\noriginal command: {}\noriginal path: {}\nprocess was not resumed; this is a fresh shell\n--- captured pane text ---\n{}\n",
+        pane.command, pane.path, pane.text
+    )
+}
+
+fn restore_command(path: &str) -> String {
+    format!(
+        "sh -lc 'cat {}; exec \"${{SHELL:-sh}}\" -i'",
+        shell_quote(path)
+    )
+}
+
+fn shell_quote(value: &str) -> String {
+    format!("'{}'", value.replace('\'', "'\\''"))
+}
+
+fn pane_path(pane: Option<&ExportPane>) -> &str {
+    pane.map(|pane| pane.path.as_str())
+        .filter(|path| !path.is_empty() && Path::new(path).is_dir())
+        .unwrap_or("/")
+}
+
+fn parse_created_ids(output: &str) -> Result<(String, String, String)> {
+    let mut parts = output.trim().split('\t');
+    Ok((
+        parts.next().context("missing session id")?.to_owned(),
+        parts.next().context("missing window id")?.to_owned(),
+        parts.next().context("missing pane id")?.to_owned(),
+    ))
+}
+
+fn parse_created_window(output: &str) -> Result<(String, String)> {
+    let mut parts = output.trim().split('\t');
+    Ok((
+        parts.next().context("missing window id")?.to_owned(),
+        parts.next().context("missing pane id")?.to_owned(),
+    ))
+}
+
 fn parse_sessions(raw: &str) -> Vec<Session> {
     raw.lines()
         .filter_map(|line| {
@@ -985,8 +1431,9 @@ fn parse_panes(raw: &str) -> Vec<Pane> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaffeinateEntry, capture_pane_args, parse_caffeinate_entries, parse_panes, parse_sessions,
-        parse_windows, render_caffeinate_entries,
+        CaffeinateEntry, ExportFile, ExportPane, ExportSession, ExportWindow, capture_pane_args,
+        parse_caffeinate_entries, parse_panes, parse_sessions, parse_windows,
+        render_caffeinate_entries, restore_text,
     };
 
     #[test]
@@ -1036,6 +1483,46 @@ mod tests {
 
         assert_eq!(panes[0].id, "%10");
         assert_eq!(panes[1].id, "%2");
+    }
+
+    #[test]
+    fn export_round_trip_preserves_multiline_text() {
+        let export = ExportFile {
+            sessions: vec![ExportSession {
+                name: String::from("dev"),
+                attached: true,
+                windows: vec![ExportWindow {
+                    name: String::from("editor"),
+                    active: true,
+                    layout: String::from("layout text"),
+                    panes: vec![ExportPane {
+                        path: String::from("/work"),
+                        command: String::from("nvim"),
+                        active: true,
+                        text: String::from("one\ntwo\nthree"),
+                    }],
+                }],
+            }],
+        };
+
+        assert_eq!(
+            ExportFile::parse(&export.render()).expect("parse export"),
+            export
+        );
+    }
+
+    #[test]
+    fn restore_text_marks_process_as_inert() {
+        let text = restore_text(&ExportPane {
+            path: String::from("/work"),
+            command: String::from("codex"),
+            active: false,
+            text: String::from("last frame"),
+        });
+
+        assert!(text.contains("original command: codex"));
+        assert!(text.contains("process was not resumed"));
+        assert!(text.contains("last frame"));
     }
 
     #[test]
