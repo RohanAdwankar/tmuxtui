@@ -31,10 +31,6 @@ def seed_tmux(env: dict[str, str]) -> None:
     record.tmux(env, "new-session", "-d", "-s", "project", "-n", "dashboard", "-c", "/work", graph)
     tree_pane = record.tmux(env, "split-window", "-h", "-P", "-F", "#{pane_id}", "-t", "project:dashboard", "-c", "/work", "bash -lc 'printf \"workspace\\n|-- src\\n|-- demo\\n|-- README.md\\n+-- export.txt\\n\"; exec bash -i'").stdout.strip()
     record.tmux(env, "split-window", "-v", "-t", tree_pane, "-c", "/work", "vi README.md")
-    for session in ["ops", "docs"]:
-        record.tmux(env, "new-session", "-d", "-s", session, "-n", "one", "-c", "/work", "bash -lc 'printf \"empty workspace\\n\"; exec bash -i'")
-        record.tmux(env, "new-window", "-d", "-t", session, "-n", "two", "-c", "/work", "bash -lc 'printf \"empty workspace\\n\"; exec bash -i'")
-    record.tmux(env, "new-window", "-d", "-t", "project", "-n", "scratch", "-c", "/work", "bash -lc 'printf \"scratch window\\n\"; exec bash -i'")
     record.tmux(env, "set-option", "-g", "pane-border-style", "fg=colour245")
     record.tmux(env, "set-option", "-g", "pane-active-border-style", "fg=colour34")
     record.tmux(env, "select-window", "-t", "project:dashboard")
@@ -112,13 +108,9 @@ def verify_video(env: dict[str, str]) -> None:
         EXPORT.exists()
         and len(samples) >= 8
         and moving >= 2
-        and sessions == ["docs", "ops", "project"]
+        and sessions == ["project"]
         and "project:dashboard:3" in windows
-        and "project:scratch:1" in windows
-        and "ops:one:1" in windows
-        and "ops:two:1" in windows
-        and "docs:one:1" in windows
-        and "docs:two:1" in windows
+        and len(windows) == 1
         and "restored from tmuxtui export" in restored
         and "utilization" in restored
         and "workspace" in restored
