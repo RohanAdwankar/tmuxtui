@@ -286,7 +286,7 @@ impl Tmux {
                 &restore_dir,
                 session_index,
                 0,
-                &first_window_id,
+                &first_pane_id,
                 &first_window.panes[1..],
                 &mut active_pane,
             )?;
@@ -327,7 +327,7 @@ impl Tmux {
                     &restore_dir,
                     session_index,
                     window_index,
-                    &window_id,
+                    &pane_id,
                     &window.panes[1..],
                     &mut window_active_pane,
                 )?;
@@ -366,10 +366,11 @@ impl Tmux {
         restore_dir: &Path,
         session_index: usize,
         window_index: usize,
-        window_id: &str,
+        base_pane_id: &str,
         panes: &[ExportPane],
         active_pane: &mut Option<String>,
     ) -> Result<()> {
+        let mut target_pane_id = base_pane_id.to_owned();
         for (offset, pane) in panes.iter().enumerate() {
             let pane_index = offset + 1;
             let restore = restore_file(
@@ -386,15 +387,16 @@ impl Tmux {
                 "-F",
                 "#{pane_id}",
                 "-t",
-                window_id,
+                &target_pane_id,
                 "-c",
                 &pane.path,
                 &restore_command(&restore),
             ])?;
             let pane_id = output.trim().to_owned();
             if pane.active {
-                *active_pane = Some(pane_id);
+                *active_pane = Some(pane_id.clone());
             }
+            target_pane_id = pane_id;
         }
         Ok(())
     }
