@@ -15,6 +15,7 @@ import sys
 from pathlib import Path
 
 import record
+from PIL import Image
 
 ROOT = Path("/work")
 OUT = ROOT / "demo" / "out"
@@ -82,6 +83,7 @@ def verify_video(env: dict[str, str]) -> None:
     stats = [record.image_stats(path) for path in samples]
     diffs = [record.frame_diff(left, right) for left, right in zip(samples, samples[1:])]
     moving = sum(diff > 0.35 for diff in diffs)
+    sidebar_green = visible_sidebar_green(samples[-1]) if samples else 0
     move_order = record.tmux(env, "list-windows", "-t", "move", "-F", "#{window_name}").stdout.splitlines()
     scroll_count = len(record.tmux(env, "list-windows", "-t", "scroll", "-F", "#{window_name}").stdout.splitlines())
     report = (
@@ -93,6 +95,7 @@ def verify_video(env: dict[str, str]) -> None:
                 f"min_contrast={min(item['contrast'] for item in stats):.2f}",
                 f"min_colors={min(item['colors'] for item in stats)}",
                 f"moving_pairs={moving}/{len(diffs)}",
+                f"sidebar_green_pixels={sidebar_green}",
                 f"move_order={','.join(move_order)}",
                 f"scroll_windows={scroll_count}",
                 "",
@@ -100,8 +103,21 @@ def verify_video(env: dict[str, str]) -> None:
         )
     )
     VERIFY.write_text(report)
-    if move_order != ["beta", "gamma", "alpha"] or scroll_count != 42 or len(samples) < 8 or moving < 2:
+    if move_order != ["beta", "gamma", "alpha"] or scroll_count != 42 or len(samples) < 8 or moving < 2 or sidebar_green < 50:
         raise RuntimeError("move/scroll demo verification failed")
+
+
+def visible_sidebar_green(path: Path) -> int:
+    image = Image.open(path).convert("RGB")
+    width, height = image.size
+    sidebar_width = max(1, width // 7)
+    count = 0
+    for y in range(height):
+        for x in range(sidebar_width):
+            red, green, blue = image.getpixel((x, y))
+            if green > 100 and red < 80 and blue < 80:
+                count += 1
+    return count
 
 
 def main() -> None:

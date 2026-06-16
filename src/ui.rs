@@ -199,7 +199,7 @@ fn draw_tree(frame: &mut Frame<'_>, area: Rect, state: &DrawState<'_>) {
 
 fn tree_scroll(selected: Option<usize>, height: u16) -> u16 {
     selected
-        .map(|index| index.saturating_sub(height.saturating_sub(1) as usize))
+        .map(|index| index.saturating_sub(height.saturating_sub(1) as usize / 2))
         .unwrap_or(0) as u16
 }
 
@@ -476,9 +476,9 @@ mod tests {
     #[test]
     fn tree_scroll_keeps_selected_row_visible() {
         assert_eq!(tree_scroll(Some(0), 5), 0);
-        assert_eq!(tree_scroll(Some(4), 5), 0);
-        assert_eq!(tree_scroll(Some(5), 5), 1);
-        assert_eq!(tree_scroll(Some(9), 5), 5);
+        assert_eq!(tree_scroll(Some(2), 5), 0);
+        assert_eq!(tree_scroll(Some(5), 5), 3);
+        assert_eq!(tree_scroll(Some(9), 5), 7);
         assert_eq!(tree_scroll(None, 5), 0);
     }
 
