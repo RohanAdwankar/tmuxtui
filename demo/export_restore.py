@@ -53,7 +53,6 @@ def walk(term: record.ScreenRecording) -> None:
     h(1.2)
 
     # Enter the live tmux layout before exporting so the restore has a clear before/after.
-    search(term, "dashboard")
     term.key("Return", pause=0.5)
     h(2.0)
     leave_tmux(term)
@@ -72,7 +71,6 @@ def walk(term: record.ScreenRecording) -> None:
     h(1.2)
 
     # Reopen the same restored window.
-    search(term, "dashboard")
     term.key("Return", pause=0.5)
     h(2.2)
     leave_tmux(term)
