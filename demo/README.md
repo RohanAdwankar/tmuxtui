@@ -17,6 +17,13 @@
 - `demo/preview-scroll-demo.gif`
 - `demo/out/preview-scroll-verification.txt`
 
+`demo/run-export-restore.sh` records the export and restore demo and writes:
+
+- `demo/out/export-restore-demo.mp4`
+- `demo/export-restore-demo.gif`
+- `demo/out/export.txt`
+- `demo/out/export-restore-verification.txt`
+
 `demo/run-move-scroll.sh` records the move-mode and sidebar-scroll demo and writes:
 
 - `demo/out/move-scroll-demo.mp4`

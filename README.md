@@ -16,6 +16,8 @@ cargo install tmuxtui
 
 Run `tmuxtui --config` to rewrite and reload the managed tmux config without opening the TUI.
 
+Run `tmuxtui export.txt` to recreate a previously exported tmux layout and show each pane's captured text in fresh shells.
+
 ## Demos
 
 ### Activity Alerts
@@ -29,6 +31,10 @@ Run `tmuxtui --config` to rewrite and reload the managed tmux config without ope
 ### Preview Scrolling
 
 ![preview scrolling demo](demo/preview-scroll-demo.gif)
+
+### Export And Restore
+
+![export and restore demo](demo/export-restore-demo.gif)
 
 ### Navigation
 
@@ -90,6 +96,8 @@ Run `tmuxtui --config` to rewrite and reload the managed tmux config without ope
 | `:showstatus` | show tmux's in-session status line |
 | `:sidebar a` | auto-size the sidebar to the visible tree |
 | `:sidebar 0-100` | set the sidebar width percentage |
+| `:export`, `:e` | export the current tmux layout and captured pane text to `export.txt` |
+| `:export path`, `:e path` | export to a specific file |
 
 
 ## Key Bindings

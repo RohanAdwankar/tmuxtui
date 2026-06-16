@@ -99,28 +99,8 @@ class ScreenRecording:
     def start(self) -> None:
         self._spawn(["Xvfb", DISPLAY, "-screen", "0", f"{WIDTH}x{HEIGHT}x24", "-nolisten", "tcp"])
         self._wait_for_display()
-        self._spawn(
-            [
-                "xterm",
-                "-geometry",
-                self.env.get("TMUXTUI_DEMO_GEOMETRY", "120x34+0+0"),
-                "-fa",
-                "DejaVu Sans Mono",
-                "-fs",
-                self.env.get("TMUXTUI_DEMO_FONT_SIZE", "16"),
-                "-bg",
-                "#1c1c1c",
-                "-fg",
-                "#d7d7d7",
-                "-xrm",
-                "XTerm.vt100.allowTitleOps: false",
-                "-e",
-                str(self.binary),
-            ]
-        )
-        self.window = self._find_window()
+        self.start_app()
         self._spawn_keycast()
-        self.focus()
         self.procs.append(
             subprocess.Popen(
                 [
@@ -149,6 +129,33 @@ class ScreenRecording:
         )
         time.sleep(1.0)
 
+    def start_app(self, args: list[str] | None = None) -> None:
+        self._spawn(
+            [
+                "xterm",
+                "-T",
+                "tmuxtui-demo-app",
+                "-geometry",
+                self.env.get("TMUXTUI_DEMO_GEOMETRY", "120x34+0+0"),
+                "-fa",
+                "DejaVu Sans Mono",
+                "-fs",
+                self.env.get("TMUXTUI_DEMO_FONT_SIZE", "16"),
+                "-bg",
+                "#1c1c1c",
+                "-fg",
+                "#d7d7d7",
+                "-xrm",
+                "XTerm.vt100.allowTitleOps: false",
+                "-e",
+                str(self.binary),
+                *(args or []),
+            ]
+        )
+        self.window = self._find_window()
+        self.focus()
+        time.sleep(0.8)
+
     def _spawn(self, args: list[str]) -> subprocess.Popen[str]:
         proc = subprocess.Popen(args, cwd=ROOT, env=self.env, text=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
         self.procs.append(proc)
@@ -169,6 +176,8 @@ done
         self._spawn(
             [
                 "xterm",
+                "-T",
+                "tmuxtui-demo-keys",
                 "-geometry",
                 "34x2+845+724",
                 "-fa",
@@ -200,7 +209,7 @@ done
 
     def _find_window(self) -> str:
         for _ in range(80):
-            result = run(["xdotool", "search", "--onlyvisible", "--class", "XTerm"], self.env, check=False)
+            result = run(["xdotool", "search", "--onlyvisible", "--name", "tmuxtui-demo-app"], self.env, check=False)
             ids = result.stdout.split()
             if ids:
                 return ids[-1]
