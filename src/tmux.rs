@@ -3,6 +3,7 @@ use std::{
     ffi::OsStr,
     fs,
     path::Path,
+    path::PathBuf,
     process::Command,
     thread,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -11,6 +12,8 @@ use std::{
 use anyhow::{Context, Result, anyhow, bail};
 
 use crate::managed_config::{KeyBindings, ManagedConfig};
+
+const SNAPSHOT_SEP: char = '|';
 
 #[derive(Clone, Debug)]
 pub struct Tmux {
@@ -96,6 +99,14 @@ impl Tmux {
         self.managed.settings().sidebar_auto
     }
 
+    pub fn autosave(&self) -> bool {
+        self.managed.settings().autosave
+    }
+
+    pub fn autosave_path(&self) -> PathBuf {
+        self.managed.autosave_path()
+    }
+
     pub fn watch_idle_seconds(&self) -> u64 {
         self.managed.settings().watch_idle_seconds
     }
@@ -108,21 +119,21 @@ impl Tmux {
         let sessions_raw = self.run_or_empty([
             "list-sessions",
             "-F",
-            "#{session_id}\t#{session_name}\t#{session_attached}",
+            "#{session_id}|#{session_name}|#{session_attached}",
         ])?;
 
         let windows_raw = self.run_or_empty([
             "list-windows",
             "-a",
             "-F",
-            "#{session_id}\t#{window_id}\t#{window_name}\t#{window_active}\t#{window_activity_flag}\t#{window_bell_flag}",
+            "#{session_id}|#{window_id}|#{window_name}|#{window_active}|#{window_activity_flag}|#{window_bell_flag}",
         ])?;
 
         let panes_raw = self.run_or_empty([
             "list-panes",
             "-a",
             "-F",
-            "#{window_id}\t#{pane_id}\t#{pane_title}\t#{pane_current_command}\t#{pane_current_path}\t#{pane_active}\t#{window_zoomed_flag}",
+            "#{window_id}|#{pane_id}|#{pane_title}|#{pane_current_command}|#{pane_current_path}|#{pane_active}|#{window_zoomed_flag}",
         ])?;
 
         let mut sessions = parse_sessions(&sessions_raw);
@@ -237,6 +248,13 @@ impl Tmux {
         Ok(path.display().to_string())
     }
 
+    pub fn has_sessions(&self) -> Result<bool> {
+        Ok(!self
+            .run_or_empty(["list-sessions", "-F", "#{session_name}"])?
+            .trim()
+            .is_empty())
+    }
+
     pub fn import_layout(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
         let raw = fs::read_to_string(path)
@@ -265,7 +283,7 @@ impl Tmux {
                 "-d",
                 "-P",
                 "-F",
-                "#{session_id}\t#{window_id}\t#{pane_id}",
+                "#{session_id}|#{window_id}|#{pane_id}",
                 "-s",
                 &session.name,
                 "-n",
@@ -308,7 +326,7 @@ impl Tmux {
                     "-d",
                     "-P",
                     "-F",
-                    "#{window_id}\t#{pane_id}",
+                    "#{window_id}|#{pane_id}",
                     "-t",
                     &session_id,
                     "-n",
@@ -1361,7 +1379,7 @@ fn pane_path(pane: Option<&ExportPane>) -> &str {
 }
 
 fn parse_created_ids(output: &str) -> Result<(String, String, String)> {
-    let mut parts = output.trim().split('\t');
+    let mut parts = output.trim().split(SNAPSHOT_SEP);
     Ok((
         parts.next().context("missing session id")?.to_owned(),
         parts.next().context("missing window id")?.to_owned(),
@@ -1370,7 +1388,7 @@ fn parse_created_ids(output: &str) -> Result<(String, String, String)> {
 }
 
 fn parse_created_window(output: &str) -> Result<(String, String)> {
-    let mut parts = output.trim().split('\t');
+    let mut parts = output.trim().split(SNAPSHOT_SEP);
     Ok((
         parts.next().context("missing window id")?.to_owned(),
         parts.next().context("missing pane id")?.to_owned(),
@@ -1380,7 +1398,7 @@ fn parse_created_window(output: &str) -> Result<(String, String)> {
 fn parse_sessions(raw: &str) -> Vec<Session> {
     raw.lines()
         .filter_map(|line| {
-            let mut parts = line.split('\t');
+            let mut parts = line.split(SNAPSHOT_SEP);
             Some(Session {
                 id: parts.next()?.to_owned(),
                 name: parts.next()?.to_owned(),
@@ -1394,7 +1412,7 @@ fn parse_sessions(raw: &str) -> Vec<Session> {
 fn parse_windows(raw: &str) -> Vec<Window> {
     raw.lines()
         .filter_map(|line| {
-            let mut parts = line.split('\t');
+            let mut parts = line.split(SNAPSHOT_SEP);
             Some(Window {
                 session_id: parts.next()?.to_owned(),
                 id: parts.next()?.to_owned(),
@@ -1411,7 +1429,7 @@ fn parse_windows(raw: &str) -> Vec<Window> {
 fn parse_panes(raw: &str) -> Vec<Pane> {
     raw.lines()
         .filter_map(|line| {
-            let mut parts = line.split('\t');
+            let mut parts = line.split(SNAPSHOT_SEP);
             let window_id = parts.next()?.to_owned();
             let id = parts.next()?.to_owned();
             parts.next()?;
@@ -1448,9 +1466,9 @@ mod tests {
 
     #[test]
     fn parses_tmux_snapshot_rows() {
-        let sessions = parse_sessions("$1\tdev\t1\n");
-        let windows = parse_windows("$1\t@1\teditor\t1\t0\t1\n");
-        let panes = parse_panes("@1\t%1\tmain\tnvim\t/Users/me/project\t1\t0\n");
+        let sessions = parse_sessions("$1|dev|1\n");
+        let windows = parse_windows("$1|@1|editor|1|0|1\n");
+        let panes = parse_panes("@1|%1|main|nvim|/Users/me/project|1|0\n");
 
         assert_eq!(sessions.len(), 1);
         assert_eq!(sessions[0].name, "dev");
@@ -1473,7 +1491,7 @@ mod tests {
 
     #[test]
     fn zoomed_window_marks_only_active_pane() {
-        let panes = parse_panes("@1\t%1\tmain\tzsh\t/tmp\t0\t1\n@1\t%2\tmain\tzsh\t/tmp\t1\t1\n");
+        let panes = parse_panes("@1|%1|main|zsh|/tmp|0|1\n@1|%2|main|zsh|/tmp|1|1\n");
 
         assert!(!panes[0].zoomed);
         assert!(panes[1].zoomed);
@@ -1481,7 +1499,7 @@ mod tests {
 
     #[test]
     fn keeps_tmux_pane_listing_order() {
-        let panes = parse_panes("@1\t%10\tmain\tzsh\t/tmp\t1\t0\n@1\t%2\tmain\tzsh\t/tmp\t0\t0\n");
+        let panes = parse_panes("@1|%10|main|zsh|/tmp|1|0\n@1|%2|main|zsh|/tmp|0|0\n");
 
         assert_eq!(panes[0].id, "%10");
         assert_eq!(panes[1].id, "%2");
@@ -1529,7 +1547,7 @@ mod tests {
 
     #[test]
     fn keeps_tmux_window_listing_order() {
-        let windows = parse_windows("$1\t@10\tzsh\t1\t0\t0\n$1\t@2\tagent\t0\t1\t0\n");
+        let windows = parse_windows("$1|@10|zsh|1|0|0\n$1|@2|agent|0|1|0\n");
 
         assert_eq!(windows[0].id, "@10");
         assert_eq!(windows[0].name, "zsh");

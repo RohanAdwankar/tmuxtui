@@ -111,9 +111,12 @@ key.down=j
 key.up=k
 key.refresh=ctrl-r
 watch_idle_seconds=300
+autosave=true
 ```
 
 Available normal-mode action names are `quit`, `picker`, `next_search`, `previous_search`, `down`, `up`, `top`, `bottom`, `kill`, `kill_window`, `archive`, `archive_window`, `caffeinate`, `watch`, `cut`, `paste_child`, `paste_peer`, `attach`, `search`, `filter`, `command`, `new_child`, `new_peer`, `refresh`, `rename`, `remote_tmux`, `split_down`, `split_right`, and `zoom`.
+
+When `autosave=true`, tmuxtui writes `~/.config/tmuxtui/autosave.txt` on quit. On the next launch it restores that file only if there are no existing tmux sessions. Set `autosave=false` to disable this.
 
 ## Naming Behavior
 

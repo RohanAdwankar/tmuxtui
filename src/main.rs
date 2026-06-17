@@ -32,6 +32,14 @@ fn main() -> Result<()> {
         let tmux = Tmux::new(managed);
         tmux.ensure_ready()?;
         tmux.import_layout(&PathBuf::from(path))?;
+    } else {
+        let managed = ManagedConfig::bootstrap()?;
+        let tmux = Tmux::new(managed);
+        tmux.ensure_ready()?;
+        let autosave_path = tmux.autosave_path();
+        if tmux.autosave() && autosave_path.exists() && !tmux.has_sessions()? {
+            tmux.import_layout(&autosave_path)?;
+        }
     }
 
     loop {
@@ -56,7 +64,12 @@ fn main() -> Result<()> {
                 tmux.attach(&target)?;
                 clear_tmux_detach_line()?;
             }
-            None => return Ok(()),
+            None => {
+                if tmux.autosave() && tmux.has_sessions()? {
+                    tmux.export_layout(tmux.autosave_path())?;
+                }
+                return Ok(());
+            }
         }
     }
 }

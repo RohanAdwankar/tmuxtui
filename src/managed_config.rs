@@ -6,6 +6,7 @@ const DEFAULT_SHOW_HINTS: bool = false;
 const DEFAULT_SHOW_STATUS: bool = true;
 const DEFAULT_SIDEBAR_PERCENT: u8 = 12;
 const DEFAULT_SIDEBAR_AUTO: bool = false;
+const DEFAULT_AUTOSAVE: bool = true;
 
 #[derive(Clone, Debug)]
 pub struct Settings {
@@ -13,6 +14,7 @@ pub struct Settings {
     pub show_status: bool,
     pub sidebar_percent: u8,
     pub sidebar_auto: bool,
+    pub autosave: bool,
     pub watch_idle_seconds: u64,
     pub key_bindings: KeyBindings,
 }
@@ -106,6 +108,7 @@ impl Default for Settings {
             show_status: DEFAULT_SHOW_STATUS,
             sidebar_percent: DEFAULT_SIDEBAR_PERCENT,
             sidebar_auto: DEFAULT_SIDEBAR_AUTO,
+            autosave: DEFAULT_AUTOSAVE,
             watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         }
@@ -153,6 +156,13 @@ impl ManagedConfig {
             .parent()
             .map(|path| path.join("archive"))
             .unwrap_or_else(|| PathBuf::from("archive"))
+    }
+
+    pub fn autosave_path(&self) -> PathBuf {
+        self.tmux_conf
+            .parent()
+            .map(|path| path.join("autosave.txt"))
+            .unwrap_or_else(|| PathBuf::from("autosave.txt"))
     }
 
     pub fn set_show_hints(&mut self, show_hints: bool) -> Result<()> {
@@ -222,6 +232,7 @@ fn read_settings(path: &PathBuf) -> Result<Settings> {
                 }
             }
             "sidebar_auto" => settings.sidebar_auto = parsed,
+            "autosave" => settings.autosave = parsed,
             "watch_idle_seconds" => {
                 if let Ok(seconds) = value.trim().parse::<u64>() {
                     settings.watch_idle_seconds = seconds.max(1);
@@ -241,11 +252,12 @@ fn read_settings(path: &PathBuf) -> Result<Settings> {
 
 fn render_settings(settings: &Settings) -> String {
     let mut rendered = format!(
-        "show_hints={}\nshow_status={}\nsidebar_percent={}\nsidebar_auto={}\nwatch_idle_seconds={}\n",
+        "show_hints={}\nshow_status={}\nsidebar_percent={}\nsidebar_auto={}\nautosave={}\nwatch_idle_seconds={}\n",
         settings.show_hints,
         settings.show_status,
         settings.sidebar_percent,
         settings.sidebar_auto,
+        settings.autosave,
         settings.watch_idle_seconds
     );
     for (name, binding) in key_binding_entries(&settings.key_bindings) {
@@ -401,13 +413,14 @@ mod tests {
             show_status: true,
             sidebar_percent: 24,
             sidebar_auto: true,
+            autosave: true,
             watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         };
 
         assert_eq!(
             render_settings(&settings),
-            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nwatch_idle_seconds=300\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.caffeinate=c\nkey.watch=w\nkey.move=m\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
+            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nautosave=true\nwatch_idle_seconds=300\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.caffeinate=c\nkey.watch=w\nkey.move=m\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
         );
     }
 
@@ -418,6 +431,7 @@ mod tests {
             show_status: true,
             sidebar_percent: 24,
             sidebar_auto: false,
+            autosave: true,
             watch_idle_seconds: 300,
             key_bindings: KeyBindings::default(),
         };
