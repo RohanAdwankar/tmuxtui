@@ -255,6 +255,15 @@ impl Tmux {
             .is_empty())
     }
 
+    pub fn import_conflicts(&self, path: impl AsRef<Path>) -> Result<Vec<String>> {
+        let raw = fs::read_to_string(path.as_ref())?;
+        let export = ExportFile::parse(&raw)?;
+        Ok(conflicting_session_names(
+            &export,
+            &self.snapshot()?.sessions,
+        ))
+    }
+
     pub fn import_layout(&self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref();
         let raw = fs::read_to_string(path)
@@ -1221,6 +1230,15 @@ struct ExportPane {
     text: String,
 }
 
+fn conflicting_session_names(export: &ExportFile, existing: &[Session]) -> Vec<String> {
+    export
+        .sessions
+        .iter()
+        .filter(|saved| existing.iter().any(|live| live.name == saved.name))
+        .map(|session| session.name.clone())
+        .collect()
+}
+
 impl ExportFile {
     fn render(&self) -> String {
         let mut out = String::from("tmuxtui export v1\n");
@@ -1479,9 +1497,9 @@ fn parse_panes(raw: &str) -> Vec<Pane> {
 #[cfg(test)]
 mod tests {
     use super::{
-        CaffeinateEntry, ExportFile, ExportPane, ExportSession, ExportWindow, capture_pane_args,
-        layout_size, parse_caffeinate_entries, parse_panes, parse_sessions, parse_windows,
-        render_caffeinate_entries, restore_text,
+        CaffeinateEntry, ExportFile, ExportPane, ExportSession, ExportWindow, Session, Snapshot,
+        capture_pane_args, conflicting_session_names, layout_size, parse_caffeinate_entries,
+        parse_panes, parse_sessions, parse_windows, render_caffeinate_entries, restore_text,
     };
 
     #[test]
@@ -1531,6 +1549,37 @@ mod tests {
 
         assert_eq!(panes[0].id, "%10");
         assert_eq!(panes[1].id, "%2");
+    }
+
+    #[test]
+    fn finds_only_saved_sessions_that_already_exist() {
+        let export = ExportFile {
+            sessions: vec![
+                ExportSession {
+                    name: String::from("workspace"),
+                    attached: false,
+                    windows: vec![],
+                },
+                ExportSession {
+                    name: String::from("archive"),
+                    attached: false,
+                    windows: vec![],
+                },
+            ],
+        };
+        let snapshot = Snapshot {
+            sessions: vec![Session {
+                id: String::from("session-id"),
+                name: String::from("archive"),
+                attached: false,
+                windows: vec![],
+            }],
+        };
+
+        assert_eq!(
+            conflicting_session_names(&export, &snapshot.sessions),
+            vec![String::from("archive")]
+        );
     }
 
     #[test]

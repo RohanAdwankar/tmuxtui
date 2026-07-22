@@ -31,7 +31,24 @@ fn main() -> Result<()> {
         let managed = ManagedConfig::bootstrap()?;
         let tmux = Tmux::new(managed);
         tmux.ensure_ready()?;
-        tmux.import_layout(&PathBuf::from(path))?;
+        let path = PathBuf::from(path);
+        let conflicts = tmux.import_conflicts(&path)?;
+        if !conflicts.is_empty() {
+            print!(
+                "existing sessions will be overwritten: {}. continue? [y/N] ",
+                conflicts.join(", ")
+            );
+            io::stdout().flush()?;
+            let mut answer = String::new();
+            io::stdin().read_line(&mut answer)?;
+            if !confirmed(&answer) {
+                return Ok(());
+            }
+            for session in conflicts {
+                tmux.kill_session(&session)?;
+            }
+        }
+        tmux.import_layout(&path)?;
     } else {
         let managed = ManagedConfig::bootstrap()?;
         let tmux = Tmux::new(managed);
@@ -85,4 +102,19 @@ fn clear_tmux_detach_line() -> Result<()> {
     print!("\x1b[1A\x1b[2K\r");
     io::stdout().flush()?;
     Ok(())
+}
+
+fn confirmed(answer: &str) -> bool {
+    matches!(answer.trim().to_ascii_lowercase().as_str(), "y" | "yes")
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn accepts_only_explicit_overwrite_confirmation() {
+        assert!(super::confirmed(" y "));
+        assert!(super::confirmed("YES"));
+        assert!(!super::confirmed(""));
+        assert!(!super::confirmed("no"));
+    }
 }
