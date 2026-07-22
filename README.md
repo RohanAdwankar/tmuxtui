@@ -65,6 +65,7 @@ Run `tmuxtui export.txt` to recreate a previously exported tmux layout and show 
 | `D` | kill the selected session or the full selected window |
 | `a` | archive the selected session, selected pane, or first pane of a split window |
 | `A` | archive the selected session or the full selected window |
+| `e` | save the current layout immediately for restart recovery |
 | `s` | split the selected pane into top and bottom panes |
 | `S` | split the selected pane into left and right panes |
 | `z` | toggle zoom on the selected pane |
@@ -102,7 +103,7 @@ Run `tmuxtui export.txt` to recreate a previously exported tmux layout and show 
 
 ## Key Bindings
 
-Run `tmuxtui --config` once to write `~/.config/tmuxtui/settings.conf`. Normal-mode bindings can be changed there with `key.<action>=<sequence>` lines. Use space-separated tokens for multi-key bindings, for example:
+Run `tmuxtui --config` once to write the platform config file. Normal-mode bindings can be changed there with `key.<action>=<sequence>` lines. Use space-separated tokens for multi-key bindings, for example:
 
 ```conf
 key.picker=space f g
@@ -110,13 +111,14 @@ key.quit=q
 key.down=j
 key.up=k
 key.refresh=ctrl-r
+key.export=e
 watch_idle_seconds=300
 autosave=true
 ```
 
-Available normal-mode action names are `quit`, `picker`, `next_search`, `previous_search`, `down`, `up`, `top`, `bottom`, `kill`, `kill_window`, `archive`, `archive_window`, `caffeinate`, `watch`, `cut`, `paste_child`, `paste_peer`, `attach`, `search`, `filter`, `command`, `new_child`, `new_peer`, `refresh`, `rename`, `remote_tmux`, `split_down`, `split_right`, and `zoom`.
+Available normal-mode action names are `quit`, `picker`, `next_search`, `previous_search`, `down`, `up`, `top`, `bottom`, `kill`, `kill_window`, `archive`, `archive_window`, `export`, `caffeinate`, `watch`, `cut`, `paste_child`, `paste_peer`, `attach`, `search`, `filter`, `command`, `new_child`, `new_peer`, `refresh`, `rename`, `remote_tmux`, `split_down`, `split_right`, and `zoom`.
 
-When `autosave=true`, tmuxtui writes `~/.config/tmuxtui/autosave.txt` on quit. On the next launch it restores that file only if there are no existing tmux sessions. Set `autosave=false` to disable this.
+When `autosave=true`, tmuxtui saves on quit. Press `e` to save the same restart checkpoint immediately. On the next launch it restores that file only if there are no existing tmux sessions. The file is `~/Library/Application Support/tmuxtui/autosave.txt` on macOS and `$XDG_CONFIG_HOME/tmuxtui/autosave.txt` on Linux. Set `autosave=false` to disable automatic saves on quit.
 
 ## Naming Behavior
 

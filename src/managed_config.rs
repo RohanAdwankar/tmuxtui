@@ -33,6 +33,7 @@ pub struct KeyBindings {
     pub kill_window: Vec<String>,
     pub archive: Vec<String>,
     pub archive_window: Vec<String>,
+    pub export: Vec<String>,
     pub caffeinate: Vec<String>,
     pub watch: Vec<String>,
     pub move_item: Vec<String>,
@@ -68,6 +69,7 @@ impl Default for KeyBindings {
             kill_window: keys("D"),
             archive: keys("a"),
             archive_window: keys("A"),
+            export: keys("e"),
             caffeinate: keys("c"),
             watch: keys("w"),
             move_item: keys("m"),
@@ -288,6 +290,7 @@ fn set_key_binding(bindings: &mut KeyBindings, name: &str, keys: Vec<String>) {
         "kill_window" => bindings.kill_window = keys,
         "archive" => bindings.archive = keys,
         "archive_window" => bindings.archive_window = keys,
+        "export" => bindings.export = keys,
         "caffeinate" => bindings.caffeinate = keys,
         "watch" => bindings.watch = keys,
         "move" => bindings.move_item = keys,
@@ -324,6 +327,7 @@ pub fn key_binding_entries(bindings: &KeyBindings) -> Vec<(&str, &Vec<String>)> 
         ("kill_window", &bindings.kill_window),
         ("archive", &bindings.archive),
         ("archive_window", &bindings.archive_window),
+        ("export", &bindings.export),
         ("caffeinate", &bindings.caffeinate),
         ("watch", &bindings.watch),
         ("move", &bindings.move_item),
@@ -420,7 +424,7 @@ mod tests {
 
         assert_eq!(
             render_settings(&settings),
-            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nautosave=true\nwatch_idle_seconds=300\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.caffeinate=c\nkey.watch=w\nkey.move=m\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
+            "show_hints=false\nshow_status=true\nsidebar_percent=24\nsidebar_auto=true\nautosave=true\nwatch_idle_seconds=300\nkey.quit=q\nkey.picker=space f g\nkey.next_search=n\nkey.previous_search=N\nkey.down=j\nkey.up=k\nkey.top=g g\nkey.bottom=G\nkey.kill=d\nkey.kill_window=D\nkey.archive=a\nkey.archive_window=A\nkey.export=e\nkey.caffeinate=c\nkey.watch=w\nkey.move=m\nkey.cut=x\nkey.paste_child=p\nkey.paste_peer=P\nkey.attach=enter\nkey.search=/\nkey.filter=f\nkey.command=:\nkey.new_child=o\nkey.new_peer=O\nkey.refresh=ctrl-r\nkey.rename=r\nkey.remote_tmux=R\nkey.split_down=s\nkey.split_right=S\nkey.zoom=z\n"
         );
     }
 

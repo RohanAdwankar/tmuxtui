@@ -58,6 +58,7 @@ enum NormalAction {
     KillWindow,
     Archive,
     ArchiveWindow,
+    Export,
     Caffeinate,
     Watch,
     Move,
@@ -446,6 +447,10 @@ impl App {
             NormalAction::KillWindow => self.start_kill_prompt(true),
             NormalAction::Archive => self.archive_selected(false)?,
             NormalAction::ArchiveWindow => self.archive_selected(true)?,
+            NormalAction::Export => {
+                let path = self.tmux.export_layout(self.tmux.autosave_path())?;
+                self.status = format!("saved {path}");
+            }
             NormalAction::Caffeinate => self.toggle_caffeinate_selected()?,
             NormalAction::Watch => self.toggle_watch_selected()?,
             NormalAction::Move => self.start_move(),
@@ -2154,6 +2159,7 @@ impl App {
             Action::new("R", "remote tmux"),
             Action::new("d/D", "kill"),
             Action::new("a/A", "archive"),
+            Action::new("e", "export"),
             Action::new("s/S", "split"),
             Action::new("z", "zoom"),
             Action::new("^q", "leave tmux"),
@@ -2332,6 +2338,7 @@ fn normal_action(name: &str) -> Option<NormalAction> {
         "kill_window" => NormalAction::KillWindow,
         "archive" => NormalAction::Archive,
         "archive_window" => NormalAction::ArchiveWindow,
+        "export" => NormalAction::Export,
         "caffeinate" => NormalAction::Caffeinate,
         "watch" => NormalAction::Watch,
         "move" => NormalAction::Move,
@@ -2379,14 +2386,23 @@ fn starts_with(binding: &[String], prefix: &[String]) -> bool {
 #[cfg(test)]
 mod tests {
     use super::{
-        App, ArchiveTarget, ConfirmAction, CreateIntent, CutTarget, InputMode, PanePickerEntry,
-        PasteIntent, Selection, SelectionKey, pane_label,
+        App, ArchiveTarget, ConfirmAction, CreateIntent, CutTarget, InputMode, NormalAction,
+        PanePickerEntry, PasteIntent, Selection, SelectionKey, normal_action, pane_label,
     };
     use crate::{
         managed_config::ManagedConfig,
         tmux::{Pane, Session, Snapshot, Tmux, Window},
     };
     use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+
+    #[test]
+    fn export_action_uses_the_e_binding() {
+        assert_eq!(normal_action("export"), Some(NormalAction::Export));
+        assert_eq!(
+            crate::managed_config::KeyBindings::default().export,
+            vec![String::from("e")]
+        );
+    }
 
     #[test]
     fn reconcile_selection_tracks_window_by_id_when_indices_shift() {
