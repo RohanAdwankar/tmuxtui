@@ -455,6 +455,13 @@ impl Tmux {
         if !layout.is_empty() {
             self.run(["select-layout", "-t", window_id, layout])?;
         }
+        self.run([
+            "set-window-option",
+            "-t",
+            window_id,
+            "window-size",
+            "latest",
+        ])?;
         Ok(())
     }
 
