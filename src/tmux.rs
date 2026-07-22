@@ -300,10 +300,12 @@ impl Tmux {
                 None
             };
 
+            self.prepare_window_layout(&first_window_id, &first_window.layout)?;
             self.restore_extra_panes(
                 &restore_dir,
                 session_index,
                 0,
+                &first_window_id,
                 &first_pane_id,
                 &first_window.panes[1..],
                 &mut active_pane,
@@ -341,10 +343,12 @@ impl Tmux {
                 } else {
                     None
                 };
+                self.prepare_window_layout(&window_id, &window.layout)?;
                 self.restore_extra_panes(
                     &restore_dir,
                     session_index,
                     window_index,
+                    &window_id,
                     &pane_id,
                     &window.panes[1..],
                     &mut window_active_pane,
@@ -384,6 +388,7 @@ impl Tmux {
         restore_dir: &Path,
         session_index: usize,
         window_index: usize,
+        window_id: &str,
         base_pane_id: &str,
         panes: &[ExportPane],
         active_pane: &mut Option<String>,
@@ -415,6 +420,24 @@ impl Tmux {
                 *active_pane = Some(pane_id.clone());
             }
             target_pane_id = pane_id;
+            self.run(["select-layout", "-t", window_id, "tiled"])?;
+        }
+        Ok(())
+    }
+
+    fn prepare_window_layout(&self, window_id: &str, layout: &str) -> Result<()> {
+        if let Some((width, height)) = layout_size(layout) {
+            let width = width.to_string();
+            let height = height.to_string();
+            self.run([
+                "resize-window",
+                "-t",
+                window_id,
+                "-x",
+                &width,
+                "-y",
+                &height,
+            ])?;
         }
         Ok(())
     }
@@ -1339,6 +1362,11 @@ fn write_string(out: &mut String, value: &str) {
     out.push_str(&format!("{}\n{}\n", value.len(), value));
 }
 
+fn layout_size(layout: &str) -> Option<(u32, u32)> {
+    let (width, height) = layout.split(",").nth(1)?.split_once("x")?;
+    Some((width.parse().ok()?, height.parse().ok()?))
+}
+
 fn restore_file(
     dir: &Path,
     session_index: usize,
@@ -1452,7 +1480,7 @@ fn parse_panes(raw: &str) -> Vec<Pane> {
 mod tests {
     use super::{
         CaffeinateEntry, ExportFile, ExportPane, ExportSession, ExportWindow, capture_pane_args,
-        parse_caffeinate_entries, parse_panes, parse_sessions, parse_windows,
+        layout_size, parse_caffeinate_entries, parse_panes, parse_sessions, parse_windows,
         render_caffeinate_entries, restore_text,
     };
 
@@ -1529,6 +1557,15 @@ mod tests {
             ExportFile::parse(&export.render()).expect("parse export"),
             export
         );
+    }
+
+    #[test]
+    fn reads_window_size_from_tmux_layout() {
+        assert_eq!(
+            layout_size("6d1a,283x46,0,0{119x46,0,0,1,163x46,120,0,2}"),
+            Some((283, 46))
+        );
+        assert_eq!(layout_size(""), None);
     }
 
     #[test]
